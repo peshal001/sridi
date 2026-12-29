@@ -1,0 +1,2561 @@
+{
+  "info": {
+    "_postman_id": "9f6c2b8e-4d31-4a5f-b2e8-3c9d1a5f6e7b",
+    "name": "Sridi Real Estate Management System API",
+    "description": "# Sridi REST API (v1)\n\nPostman v2.1 collection for **Sridi Real Estate Management System**.\n\n## How to use\n1. Import both `Sridi.postman_collection.json` and `Sridi.postman_environment.json` into Postman.\n2. Select the **Sridi Local Development** environment (top-right dropdown).\n3. Start MySQL/MariaDB, apply migrations and seed, then start the backend (`http://localhost:8000`):\n   ```powershell\n   npm run db:deploy\n   npm run db:seed\n   cd backend\nnpm run dev\n   ```\n4. **Cookies:** Authentication uses HTTP-only cookies (`sridi_access`, `sridi_refresh`). Postman automatically saves cookies from `Set-Cookie` responses into its **Cookie Manager** and sends them on subsequent requests to `localhost`. Run the relevant **Login** request before calling protected endpoints:\n   - `Login - Admin` before **Admin** folder requests\n   - `Login - Seller` before **Seller - Property Management** requests (and seller chat replies / seller status updates)\n   - `Login - Buyer` before buyer favorites, `POST /inquiries`, buyer chat replies, closing/reopening or reporting requests\n5. **Auto-captured variables:** Test scripts automatically save IDs (`propertyId`, `propertySlug`, `houseCategoryId`, `landCategoryId`, `amenityId`, `draftPropertyId`, `draftSlug`, `imageId1`, `pendingPropertyId`, `conversationId`, `inquiryId`, `reportId`, `categoryId`, `newAmenityId`, `userId`, `resetToken`) into the environment whenever you run listing/catalog/action requests, so most endpoints work without manual copy-paste.\n6. **Alternative Bearer auth:** The backend also accepts `Authorization: Bearer <accessToken>` instead of cookies if you prefer header-based requests.\n\n## End-to-End Inquiry, Chat & Report Flow (run in this order)\n1. Run `Login - Buyer` → `List Public Properties` (captures `propertyId`) → `Send Inquiry to Seller`:\n   - First inquiry on a listing → **201** `{ inquiry, conversation, firstMessage, message, isExisting: false }`.\n   - Running it again for the same property **reuses the same thread** → **200** `isExisting: true`, appending a chat message (no duplicate conversation).\n   - Only **BUYER** can call `POST /inquiries` (seller/admin get `403`, anonymous gets `401`).\n2. Run `List Conversations` / `Get Conversation Messages`. Run `Login - Seller` → `Send Chat Message` (sets inquiry status to `RESPONDED`) → `Mark Conversation Read`.\n3. **Close / Reopen:** Use `Close Inquiry Thread` (or `Update Inquiry Status` with `CLOSED`). While `CLOSED`, both `Send Chat Message` and `Send Inquiry to Seller` return **400**. Run `Reopen Inquiry Thread` (`OPEN`) to continue chatting. Buyers may only set `OPEN` or `CLOSED` (setting `RESPONDED` as buyer returns `400`).\n4. **Reports:** Run `Login - Buyer` → `Report a Property`:\n   - First report → `201` and all admins get `REPORT_RECEIVED` notifications (`/dashboard/admin/reports`).\n   - Duplicate while still `PENDING` → **409**; reporting own listing → **400**.\n   - Run `Login - Admin` → `Property Reports List` → `Review Property Report` → reporter gets `REPORT_RESOLVED` (link `/dashboard/buyer/settings` or `/dashboard/seller/settings`) and sees the admin remark under **My Submitted Reports** (`/reports/mine`).\n\n## Other Important Rules\n- Only `APPROVED`, `RESERVED`, `SOLD` listings are publicly visible; non-public detail returns `404` to non-owners.\n- Rejection remarks are mandatory for `REJECTED` reviews.\n- Sellers must upload at least one image before submitting a listing for approval.\n- Uploads use `multipart/form-data` with field name `images` (or `avatar` for profile photos) and JSON-string `houseDetail`/`landDetail`/`amenityIds`.\n- Categories/amenities are **active-only** publicly; `GET /categories?all=true` and `GET /amenities?all=true` include inactive rows for ADMIN only. Renaming never changes slugs; categories referenced by any listing (even archived/soft-deleted) cannot be deleted.\n",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health & Public Catalog",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Public Properties (Filter & Paginate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test('Public properties list returns 200 with only public statuses', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  if (Array.isArray(res.data) && res.data.length > 0) {",
+                  "    pm.expect(res.data.every(p => ['APPROVED','RESERVED','SOLD'].includes(p.status))).to.be.true;",
+                  "    pm.environment.set('propertyId', res.data[0].id);",
+                  "    pm.environment.set('propertySlug', res.data[0].slug);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties?limit=12&page=1&sort=newest&type=LAND",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "12"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "sort",
+                  "value": "newest",
+                  "description": "newest | oldest | price_asc | price_desc | area_desc | area_asc | popular (most viewed)"
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "LAND",
+                  "disabled": true,
+                  "description": "HOUSE | LAND | APARTMENT | COMMERCIAL (case-insensitive)"
+                },
+                {
+                  "key": "category",
+                  "value": "house",
+                  "description": "Category slug; combines with type via AND (never bypasses type)",
+                  "disabled": true
+                },
+                {
+                  "key": "province",
+                  "value": "Bagmati",
+                  "disabled": true
+                },
+                {
+                  "key": "district",
+                  "value": "Kathmandu",
+                  "disabled": true
+                },
+                {
+                  "key": "municipality",
+                  "value": "Kathmandu Metropolitan City",
+                  "disabled": true,
+                  "description": "Partial match on municipality name"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "5000000",
+                  "disabled": true
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "50000000",
+                  "disabled": true
+                },
+                {
+                  "key": "minArea",
+                  "value": "500",
+                  "description": "Minimum area in square feet",
+                  "disabled": true
+                },
+                {
+                  "key": "maxArea",
+                  "value": "5000",
+                  "description": "Maximum area in square feet",
+                  "disabled": true
+                },
+                {
+                  "key": "bedrooms",
+                  "value": "3",
+                  "disabled": true
+                },
+                {
+                  "key": "bathrooms",
+                  "value": "2",
+                  "disabled": true
+                },
+                {
+                  "key": "roadAccess",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "parking",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "furnishing",
+                  "value": "SEMI_FURNISHED",
+                  "disabled": true
+                },
+                {
+                  "key": "featured",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "listedAfter",
+                  "value": "2026-01-01",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "APPROVED",
+                  "description": "APPROVED | RESERVED | SOLD (public statuses only)",
+                  "disabled": true
+                },
+                {
+                  "key": "landUse",
+                  "value": "AGRICULTURAL",
+                  "description": "RESIDENTIAL | COMMERCIAL | AGRICULTURAL | MIXED_USE | INDUSTRIAL",
+                  "disabled": true
+                },
+                {
+                  "key": "roadType",
+                  "value": "BLACKTOP",
+                  "description": "BLACKTOP | GRAVEL | EARTH | CONCRETE",
+                  "disabled": true
+                },
+                {
+                  "key": "amenities",
+                  "value": "parking,electricity",
+                  "description": "Comma-separated amenity slugs (ALL must be present)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Public property search. All filters combine with AND. Select province first, then district from that province. minPrice<=maxPrice and minArea<=maxArea are validated (422 on inverted ranges)."
+          },
+          "response": []
+        },
+        {
+          "name": "Featured Properties",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/featured",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "featured"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recent Properties",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/recent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "recent"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Property Locations (Cascading Suggestions)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/locations?province=Gandaki",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "locations"
+              ],
+              "query": [
+                {
+                  "key": "province",
+                  "value": "Gandaki",
+                  "description": "Optional province to narrow municipalities",
+                  "disabled": true
+                },
+                {
+                  "key": "district",
+                  "value": "Kaski",
+                  "description": "Optional district to narrow municipalities",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns all 7 provinces, the 77-district map by province, and municipality names matching optional province/district filters."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Categories (captures category IDs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().data || [];",
+                  "const house = list.find(c => c.slug === 'house');",
+                  "const land = list.find(c => c.slug === 'land');",
+                  "if (house) pm.environment.set('houseCategoryId', house.id);",
+                  "if (land) pm.environment.set('landCategoryId', land.id);",
+                  "pm.test('Categories loaded (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ]
+            },
+            "description": "Public categories (active `isActive: true` only). Captures `houseCategoryId`, `landCategoryId` and `categoryId` (first category) into environment variables. Admins can use **Get Categories Including Inactive (?all=true)** in folder 5 to see deactivated rows."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Amenities (captures amenityId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().data || [];",
+                  "if (list.length) pm.environment.set('amenityId', list[0].id);",
+                  "pm.test('Amenities loaded (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/amenities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "amenities"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/settings/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "settings",
+                "public"
+              ]
+            },
+            "description": "Public, allowlisted platform settings (`siteName`, `contactEmail`, `contactPhone`, `officeAddress`, `disclaimer`, plus `supportHours`/`officeHours` when configured). Custom private keys are never exposed. No auth required."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data || {};",
+                  "pm.test('Public settings return 200 with siteName', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(d.siteName).to.be.a('string');",
+                  "  pm.expect(d.disclaimer).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Property Detail by Slug or ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{propertySlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{propertySlug}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication & Profile",
+      "item": [
+        {
+          "name": "Register (Buyer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registration succeeded', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"buyer{{$timestamp}}@example.com\",\n  \"password\": \"Buyer@123\",\n  \"fullName\": \"New Buyer User\",\n  \"role\": \"BUYER\",\n  \"phone\": \"+977-9800000000\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Register (Seller)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"seller{{$timestamp}}@example.com\",\n  \"password\": \"Seller@123\",\n  \"fullName\": \"New Seller User\",\n  \"role\": \"SELLER\",\n  \"phone\": \"+977-9800000001\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login - Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login 200 and cookie set', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Set-Cookie')).to.include('sridi_access');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login - Seller",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Seller login 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{sellerEmail}}\",\n  \"password\": \"{{sellerPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login - Buyer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Buyer login 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{buyerPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh Session (Rotates Cookies)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "profile"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Updated Sridi User\",\n  \"phone\": \"+977-9841000000\",\n  \"province\": \"Bagmati\",\n  \"district\": \"Lalitpur\",\n  \"bio\": \"Sridi member\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "profile"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Profile Avatar (multipart: avatar)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/profile/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "profile",
+                "avatar"
+              ]
+            },
+            "description": "Uploads or replaces the signed-in user's profile photo (`multipart/form-data`, file field **`avatar`**, JPEG/PNG/WebP/AVIF within upload size limits).\n\n**Before sending:** in Postman open **Body → form-data** and select an image file next to `avatar` (hover the value column and switch type to `File` if needed). Replacing an avatar deletes the previous avatar file from disk.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Avatar uploaded (200) — or select an image file in Body > avatar if 400', () => pm.expect(pm.response.code).to.be.oneOf([200, 400]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remove Profile Avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/profile/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "profile",
+                "avatar"
+              ]
+            },
+            "description": "Clears `profile.avatarUrl` and unlinks the stored avatar file from disk. Returns `200` `{ user }` with `avatarUrl: null` (idempotent)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Avatar removed (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change Own Password (signs out - use carefully)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Buyer@123\",\n  \"newPassword\": \"Buyer@123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "change-password"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Forgot Password (captures resetToken in dev)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const url = pm.response.json().data?.devResetUrl || '';",
+                  "const match = url.match(/[?&]token=([^&]+)/);",
+                  "if (match) pm.environment.set('resetToken', decodeURIComponent(match[1]));",
+                  "pm.test('Forgot password returns 200 generic response', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{buyerEmail}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"password\": \"Buyer@123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "reset-password"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Seller - Property Management",
+      "description": "Run **Login - Seller** first. `POST /properties` accepts multipart/form-data (recommended) or JSON. Submitting requires at least one uploaded photo.",
+      "item": [
+        {
+          "name": "Seller - My Properties",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().data || [];",
+                  "if (list.length) {",
+                  "  if (!pm.environment.get('draftPropertyId')) pm.environment.set('draftPropertyId', list[0].id);",
+                  "  if (list[0].images && list[0].images[0]) {",
+                  "    pm.environment.set('imageId1', list[0].images[0].id);",
+                  "  }",
+                  "}",
+                  "pm.test('My properties 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "mine"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Seller - Statistics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/seller/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "seller",
+                "stats"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Property Draft (Multipart with Image)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const p = pm.response.json().data;",
+                  "  pm.environment.set('draftPropertyId', p.id);",
+                  "  pm.environment.set('draftSlug', p.slug);",
+                  "  if (p.images && p.images[0]) pm.environment.set('imageId1', p.images[0].id);",
+                  "}",
+                  "pm.test('Draft created (201) or run Get Categories first if categoryId empty', () => pm.expect(pm.response.code).to.be.oneOf([201, 400, 422]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "title",
+                  "value": "Postman Test House in Lalitpur {{$timestamp}}",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "A spacious test house created via Postman with garden and parking access.",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{houseCategoryId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "province",
+                  "value": "Bagmati",
+                  "type": "text"
+                },
+                {
+                  "key": "district",
+                  "value": "Lalitpur",
+                  "type": "text"
+                },
+                {
+                  "key": "municipality",
+                  "value": "Lalitpur Metropolitan City",
+                  "type": "text"
+                },
+                {
+                  "key": "wardNumber",
+                  "value": "5",
+                  "type": "text"
+                },
+                {
+                  "key": "address",
+                  "value": "Kumaripati, Lalitpur",
+                  "type": "text"
+                },
+                {
+                  "key": "landmark",
+                  "value": "Near Kumaripati Chowk",
+                  "type": "text"
+                },
+                {
+                  "key": "priceNpr",
+                  "value": "25000000",
+                  "type": "text"
+                },
+                {
+                  "key": "negotiable",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "areaValue",
+                  "value": "4",
+                  "type": "text"
+                },
+                {
+                  "key": "areaUnit",
+                  "value": "AANA",
+                  "type": "text"
+                },
+                {
+                  "key": "roadAccess",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "roadWidth",
+                  "value": "16",
+                  "type": "text"
+                },
+                {
+                  "key": "sellerContactName",
+                  "value": "Ramesh Shrestha",
+                  "type": "text"
+                },
+                {
+                  "key": "sellerContactPhone",
+                  "value": "+977-9841234567",
+                  "type": "text"
+                },
+                {
+                  "key": "sellerContactEmail",
+                  "value": "",
+                  "type": "text"
+                },
+                {
+                  "key": "amenityIds",
+                  "value": "[\"{{amenityId}}\"]",
+                  "type": "text"
+                },
+                {
+                  "key": "houseDetail",
+                  "value": "{\"bedrooms\":4,\"bathrooms\":3,\"kitchens\":1,\"floors\":2,\"parkingSpaces\":1,\"furnishingStatus\":\"SEMI_FURNISHED\",\"gardenOrBalcony\":true}",
+                  "type": "text"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Land Draft (JSON body, no files)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman JSON Land Draft {{$timestamp}}\",\n  \"description\": \"Residential plot draft created with JSON body for testing landDetail parsing.\",\n  \"categoryId\": \"{{landCategoryId}}\",\n  \"province\": \"Bagmati\",\n  \"district\": \"Kathmandu\",\n  \"municipality\": \"Budhanilkantha Municipality\",\n  \"address\": \"Chunikhel, Kathmandu\",\n  \"priceNpr\": 12000000,\n  \"areaValue\": 1,\n  \"areaUnit\": \"ROPANI\",\n  \"sellerContactName\": \"Ramesh Shrestha\",\n  \"sellerContactPhone\": \"+977-9841234567\",\n  \"landDetail\": {\n    \"landShape\": \"Rectangular\",\n    \"roadType\": \"BLACKTOP\",\n    \"waterAvailability\": true,\n    \"electricityAvailability\": true,\n    \"landUseCategory\": \"RESIDENTIAL\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Property",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priceNpr\": 24500000,\n  \"negotiable\": true,\n  \"houseDetail\": {\n    \"bedrooms\": 4,\n    \"bathrooms\": 3\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{draftPropertyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{draftPropertyId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit Listing for Approval",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{draftPropertyId}}/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{draftPropertyId}}",
+                "submit"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Listing RESERVED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RESERVED\",\n  \"remarks\": \"Token amount received from interested buyer\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{propertyId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{propertyId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Listing SOLD",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SOLD\",\n  \"remarks\": \"Sale completed\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{propertyId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{propertyId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Move Listing Back to DRAFT",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DRAFT\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{draftPropertyId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{draftPropertyId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reorder Property Images",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"imageIds\": [\"{{imageId1}}\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{draftPropertyId}}/images/order",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{draftPropertyId}}",
+                "images",
+                "order"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Property Image",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{draftPropertyId}}/images/{{imageId1}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "%7B%7BdraftPropertyId%7D%7D",
+                "images",
+                "%7B%7BimageId1%7D%7D"
+              ]
+            },
+            "description": "Deletes one image from a property (`draftPropertyId` + `imageId1` are captured automatically by **Create Property Draft**). Owner seller or ADMIN only (`403` for others).\n\nOn success: remaining images are re-indexed (`sortOrder` 0..n-1), the first remaining image becomes `isPrimary: true`, and the file is unlinked from disk (seed/shared `seed-*` files are protected).\n\nReturns `404` if the image ID was already deleted."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Image deleted (200), or already deleted (404)', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Property (Soft Delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/properties/{{draftPropertyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                "{{draftPropertyId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Buyer & Interactions",
+      "description": "Run **Login - Buyer** for buyer favorites and inquiries. Messages/conversations require participant auth (buyer or seller).",
+      "item": [
+        {
+          "name": "Buyer - Dashboard Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/buyer/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "buyer",
+                "stats"
+              ]
+            },
+            "description": "Returns `{ favorites, inquiries, openInquiries, unreadMessages, unreadNotifications }` for the signed-in user (`openInquiries` counts `OPEN` + `RESPONDED` buyer inquiries)."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Favorites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/favorites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favorites"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Toggle Favorite (Save / Unsave)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Favorite toggled', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/favorites/{{propertyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "favorites",
+                "{{propertyId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Send Inquiry to Seller (captures IDs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "  const d = pm.response.json().data;",
+                  "  if (d && d.inquiry) pm.environment.set('inquiryId', d.inquiry.id);",
+                  "  if (d && d.conversation) pm.environment.set('conversationId', d.conversation.id);",
+                  "}",
+                  "pm.test('Inquiry created (201) or appended to existing thread (200); 400 closed / 404 non-public', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404]);",
+                  "  if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.isExisting).to.be.a('boolean');",
+                  "    pm.expect(d.message).to.be.an('object');",
+                  "    if (pm.response.code === 201) pm.expect(d.isExisting).to.equal(false);",
+                  "    else pm.expect(d.isExisting).to.equal(true);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"propertyId\": \"{{propertyId}}\",\n  \"message\": \"Hello, I am interested in this property. Can we arrange a site visit this weekend?\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/inquiries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries"
+              ]
+            },
+            "description": "Start a new inquiry or send a follow-up on an existing thread for `propertyId`. **BUYER role only.**\n\n- Unauthenticated → `401`; SELLER or ADMIN → `403`.\n- **First inquiry** on the property → `201` `{ inquiry, conversation, firstMessage, message, isExisting: false }` (creates Inquiry `OPEN`, 1:1 Conversation, first Message and seller `NEW_INQUIRY` notification).\n- **Same buyer + same property, non-closed thread** → `200` with `isExisting: true` and the **same** `inquiry.id` and `conversation.id`, appending the text as a chat `Message` and setting status back to `OPEN`. One thread per buyer per property is guaranteed by a DB unique constraint.\n- **Thread is `CLOSED`** → `400`. Run **Reopen Inquiry Thread** (`PATCH /inquiries/:id/status` with `OPEN`) first, then retry.\n- Property not public (`APPROVED`/`RESERVED`/`SOLD`) → `404`.\n- Seller receives `notification:new` (`NEW_INQUIRY`) + `message:new` + `inquiry:update` + `conversation:update` in realtime with link `/dashboard/seller/messages?conversation=<id>`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Inquiries (as buyer)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/inquiries?as=buyer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries"
+              ],
+              "query": [
+                {
+                  "key": "as",
+                  "value": "buyer"
+                }
+              ]
+            },
+            "description": "Returns caller's inquiries where caller is buyer. Includes `property` (with first image), `buyer` and `seller` summaries (`profile.fullName`, `profile.phone`), `conversation.id`, `lastMessageAt` and unread incoming message count in `conversation._count.messages`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Inquiries (as seller - Login Seller first)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/inquiries?as=seller",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries"
+              ],
+              "query": [
+                {
+                  "key": "as",
+                  "value": "seller"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Inquiry Status (Seller/Admin all; Buyer OPEN/CLOSED)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RESPONDED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/{{inquiryId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                "{{inquiryId}}",
+                "status"
+              ]
+            },
+            "description": "Updates inquiry status (`OPEN`, `RESPONDED`, `CLOSED`).\n\n**Permissions:**\n- Listing seller or `ADMIN`: `OPEN`, `RESPONDED`, `CLOSED`.\n- Owning buyer: `OPEN` or `CLOSED` only — setting `RESPONDED` returns `400` (`Buyers can only close or reopen an inquiry`).\n- Non-participants: `403`.\n\n**Effect:** While `CLOSED`, both `POST /conversations/:id/messages` and `POST /inquiries` return `400` until reopened (`OPEN`). Changing status (or reopening) notifies the other participant with a `SYSTEM` notification linking to `?conversation=<id>` and emits `inquiry:update` / `conversation:update`.\n\nBody below keeps `RESPONDED` so the sequential chat steps still work; use the dedicated **Close Inquiry Thread** and **Reopen Inquiry Thread** requests below to test closing and reopening."
+          },
+          "response": []
+        },
+        {
+          "name": "Close Inquiry Thread",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/{{inquiryId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                "%7B%7BinquiryId%7D%7D",
+                "status"
+              ]
+            },
+            "description": "Sets inquiry status to `CLOSED` (buyer, seller or admin participant). Blocks further chat messages and new inquiry submissions (`400`) and notifies the other participant.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CLOSED\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Thread closed (200) or forbidden (403)', () => pm.expect(pm.response.code).to.be.oneOf([200, 403]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reopen Inquiry Thread",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/{{inquiryId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                "%7B%7BinquiryId%7D%7D",
+                "status"
+              ]
+            },
+            "description": "Sets inquiry status back to `OPEN` (buyer, seller or admin participant), re-enabling chat and follow-up inquiries.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"OPEN\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Thread reopened (200) or forbidden (403)', () => pm.expect(pm.response.code).to.be.oneOf([200, 403]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Conversations (captures conversationId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().data || [];",
+                  "if (list.length && !pm.environment.get('conversationId')) pm.environment.set('conversationId', list[0].id);",
+                  "pm.test('Conversations 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/conversations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "conversations"
+              ]
+            },
+            "description": "Returns rich conversation summaries where caller is buyer or seller (ADMIN sees all): `{ id, inquiryId, propertyId, buyerId, sellerId, property, buyer, seller, inquiry: { id, status, message, ... }, inquiryStatus, lastMessage, unreadCount, lastMessageAt }`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Conversation Messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Send Chat Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Yes, the property is available. Saturday 10 AM works for a visit.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            },
+            "description": "Sends a message in conversation `conversationId` (participant buyer/seller or ADMIN). Body `1–3000` chars.\n- Returns `201` created `Message` (with `sender`).\n- **Seller reply** sets inquiry status `RESPONDED`; **buyer reply** sets status `OPEN`; admin send leaves status unchanged.\n- While parent inquiry is **`CLOSED`** → **`400`** (`This conversation is closed...`).\n- Recipient receives realtime `message:new`, `conversation:update`, `inquiry:update` and `notification:new` (`NEW_MESSAGE`) with `?conversation=<id>` link."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Message sent (201), or blocked because thread is CLOSED (400) / not participant (403)', () => pm.expect(pm.response.code).to.be.oneOf([201, 400, 403]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark Conversation Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/conversations/{{conversationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "conversations",
+                "{{conversationId}}",
+                "read"
+              ]
+            },
+            "description": "Marks all incoming (not sent by caller) messages in the conversation as read. Returns `200` `data: { conversationId, markedRead }` (count of messages updated). Emits `messages:read` (`{ conversationId, readerId, readAt }`) and `conversation:update` so sender read ticks and unread badges update live."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Notifications (captures notificationId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const items = pm.response.json().data?.items || [];",
+                  "if (items.length) pm.environment.set('notificationId', items[0].id);",
+                  "pm.test('Notifications 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            },
+            "description": "Returns `{ items, unread }`: `items` = latest 50 notifications (newest first), `unread` = **total** unread count in DB for the caller. Run after buyer inquiry / report actions to see `NEW_INQUIRY`, `NEW_MESSAGE`, `REPORT_RECEIVED`, `REPORT_RESOLVED` or `SYSTEM` notifications and their `link` deep links."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark One Notification Read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Report a Property (captures reportId; 409 if duplicate pending)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.environment.set('reportId', pm.response.json().data.id);",
+                  "pm.test('Report created (201), or self-report (400), duplicate pending (409), non-public (404)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 400, 409, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"propertyId\": \"{{propertyId}}\",\n  \"reason\": \"INCORRECT_PRICE\",\n  \"details\": \"Please verify the quoted price with the seller.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports"
+              ]
+            },
+            "description": "Report a public listing (`reason`: `INCORRECT_PRICE`, `MISLEADING_PHOTOS`, `DUPLICATE_PROPERTY`, `SUSPICIOUS_ADVERTISEMENT`, `INAPPROPRIATE_CONTENT`, `OTHER`; optional `details` ≤ 2000 chars).\n- First report → `201` `PropertyReport` (`status: \"PENDING\"`). All active admins are notified in realtime (`REPORT_RECEIVED`, link `/dashboard/admin/reports`).\n- Reporting **your own listing** → `400`.\n- Another report while your previous report for the **same property is still `PENDING`** → `409`. You can report again after an admin reviews it (`REVIEWED`, `DISMISSED`, `ACTION_TAKEN`).\n- Non-public property → `404`."
+          },
+          "response": []
+        },
+        {
+          "name": "My Submitted Reports",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "mine"
+              ]
+            },
+            "description": "Lists caller's submitted reports (newest first) with `property` (`id, title, slug`), `status`, `reason`, `details`, `adminRemark` and `reviewedAt` — powers the **My reports** panel on buyer and seller Settings pages."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Admin - Dashboard, Moderation & Settings",
+      "description": "Run **Login - Admin** before running any request in this folder. All `/admin/*` endpoints enforce `requireRole('ADMIN')`.",
+      "item": [
+        {
+          "name": "Admin Dashboard Stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin stats 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "stats"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Pending Approvals Queue (captures pendingPropertyId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json().data || [];",
+                  "if (list.length) pm.environment.set('pendingPropertyId', list[0].id);",
+                  "pm.test('Approvals queue 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/approvals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "approvals"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Approve Property",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"remarks\": \"Listing reviewed and approved by admin.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/properties/{{pendingPropertyId}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "properties",
+                "{{pendingPropertyId}}",
+                "review"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reject Property (remarks required)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"REJECTED\",\n  \"remarks\": \"Please provide clearer front-road photographs and exact plot details.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/properties/{{pendingPropertyId}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "properties",
+                "{{pendingPropertyId}}",
+                "review"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "All Properties (Admin List)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/properties?page=1&limit=15&status=ALL",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "properties"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "15"
+                },
+                {
+                  "key": "status",
+                  "value": "ALL",
+                  "description": "ALL, DRAFT, PENDING, APPROVED, REJECTED, RESERVED, SOLD"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Feature / Unfeature Property",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isFeatured\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/properties/{{propertyId}}/feature",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "properties",
+                "{{propertyId}}",
+                "feature"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Users List (captures non-admin userId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const users = pm.response.json().data || [];",
+                  "const target = users.find(u => u.role !== 'ADMIN');",
+                  "if (target) pm.environment.set('userId', target.id);",
+                  "pm.test('Users 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/users?page=1&limit=20&role=BUYER&q=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "role",
+                  "value": "BUYER",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Suspend User",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isSuspended\": true,\n  \"reason\": \"Temporary suspension for moderation review\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reactivate User",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isSuspended\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/{{userId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                "{{userId}}",
+                "status"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Category (captures categoryId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.environment.set('categoryId', pm.response.json().data.id);",
+                  "pm.test('Category created (201)', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Villa Collection {{$timestamp}}\",\n  \"type\": \"HOUSE\",\n  \"description\": \"Curated villa properties\",\n  \"icon\": \"Building2\",\n  \"sortOrder\": 10,\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Category",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false,\n  \"sortOrder\": 11\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "Partial update of a category (ADMIN). Only explicitly supplied fields are updated; **`slug` is never changed** (any `slug` in the body is ignored so public URLs stay stable).\n- Pass `\"description\": \"\"` or `\"icon\": \"\"` to clear those fields.\n- Deactivated categories (`isActive: false`) disappear from public `/categories` and seller Add Property forms, and cannot be used on new listings (`400`).\n- The admin UI loads `/categories?all=true` so deactivated categories stay manageable."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Category",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "description": "Deletes an unused category. Returns `400` (`Cannot delete a category with properties (including archived listings)`) if **any** property — including soft-deleted/archived listings — references it. Deactivate with `isActive: false` instead."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Category deleted (200) or protected because listings reference it (400)', () => pm.expect(pm.response.code).to.be.oneOf([200, 400]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Categories Including Inactive (?all=true)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories?all=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "all",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Returns all categories **including deactivated (`isActive: false`)** rows because caller is `ADMIN`. For non-admin or anonymous callers `?all=true` is ignored and only active categories are returned."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Categories (all=true) 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Amenities Including Inactive (?all=true)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/amenities?all=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "amenities"
+              ],
+              "query": [
+                {
+                  "key": "all",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Returns all amenities **including deactivated (`isActive: false`)** rows for `ADMIN` (`?all=true` ignored for public callers). Note: run **Login - Admin** first so the admin cookie is sent."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Amenities (all=true) 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Amenity (captures newAmenityId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.environment.set('newAmenityId', pm.response.json().data.id);",
+                  "pm.test('Amenity created (201)', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rooftop Terrace {{$timestamp}}\",\n  \"description\": \"Open rooftop space\",\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/amenities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "amenities"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Amenity",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/amenities/{{newAmenityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "amenities",
+                "{{newAmenityId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Amenity",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/amenities/{{newAmenityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "amenities",
+                "{{newAmenityId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Property Reports List (captures reportId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const rows = pm.response.json().data || [];",
+                  "if (rows.length) pm.environment.set('reportId', rows[0].id);",
+                  "pm.test('Reports 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports?status=PENDING",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "description": "PENDING, REVIEWED, DISMISSED, ACTION_TAKEN or ALL"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Review Property Report",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"REVIEWED\",\n  \"adminRemark\": \"Checked with seller; listing information is consistent.\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/{{reportId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "{{reportId}}"
+              ]
+            },
+            "description": "Review a report (`status`: `REVIEWED`, `DISMISSED` or `ACTION_TAKEN`; optional `adminRemark` ≤ 1000 chars). Run **Property Reports List** just before this to capture a fresh pending `reportId`.\n- Updates `status`, `adminRemark`, `reviewedById`, `reviewedAt` and writes a `REVIEW_REPORT` admin activity log.\n- Sends reporter a realtime `REPORT_RESOLVED` notification whose body includes `adminRemark` and whose `link` is `/dashboard/seller/settings` (if reporter is a seller) or `/dashboard/buyer/settings`.\n- Reporter sees the status and remark immediately in **My reports** (`GET /reports/mine`) under their dashboard Settings page."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Report reviewed (200), or reportId already reviewed/missing (404)', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All Platform Inquiries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/inquiries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "inquiries"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin Activity Logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activity-logs?page=1&limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "activity-logs"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Platform Settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "settings"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Platform Settings",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"settings\": {\n    \"contactPhone\": \"+977-9800000000\",\n    \"contactEmail\": \"info@sridi.example\",\n    \"officeAddress\": \"Lalitpur, Nepal\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "settings"
+              ]
+            },
+            "description": "Updates platform settings (ADMIN). Validation (`422` on failure): 1–50 keys, string values ≤ 2000 chars, keys matching `/^[a-zA-Z][a-zA-Z0-9_]{1,60}$/` (reserved keys like `constructor` rejected); `siteName` 2–120 chars, `contactEmail` valid email or empty string.\nOnly allowlisted keys (`siteName`, `contactEmail`, `contactPhone`, `officeAddress`, `disclaimer`, `supportHours`, `officeHours`) appear in public `GET /settings/public`."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

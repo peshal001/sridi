@@ -1,0 +1,464 @@
+// Sridi Real Estate Management System - Normalized Relational Schema
+// Target: MySQL 8 / MariaDB 10.5+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SELLER
+  BUYER
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  RESERVED
+  SOLD
+}
+
+enum CategoryType {
+  HOUSE
+  LAND
+  APARTMENT
+  COMMERCIAL
+}
+
+enum AreaUnit {
+  AANA
+  PAISA
+  DAAM
+  ROPANI
+  BIGHA
+  KATTHA
+  DHUR
+  SQFT
+  SQM
+}
+
+enum FurnishingStatus {
+  UNFURNISHED
+  SEMI_FURNISHED
+  FURNISHED
+}
+
+enum RoadType {
+  BLACKTOP
+  GRAVEL
+  EARTH
+  CONCRETE
+}
+
+enum LandUseCategory {
+  RESIDENTIAL
+  COMMERCIAL
+  AGRICULTURAL
+  MIXED_USE
+  INDUSTRIAL
+}
+
+enum ReportReason {
+  INCORRECT_PRICE
+  MISLEADING_PHOTOS
+  DUPLICATE_PROPERTY
+  SUSPICIOUS_ADVERTISEMENT
+  INAPPROPRIATE_CONTENT
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  DISMISSED
+  ACTION_TAKEN
+}
+
+enum InquiryStatus {
+  OPEN
+  RESPONDED
+  CLOSED
+}
+
+enum NotificationType {
+  LISTING_APPROVED
+  LISTING_REJECTED
+  NEW_INQUIRY
+  NEW_MESSAGE
+  REPORT_RECEIVED
+  REPORT_RESOLVED
+  SYSTEM
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  role          Role      @default(BUYER)
+  isActive      Boolean   @default(true)
+  isSuspended   Boolean   @default(false)
+  suspensionReason String? @db.VarChar(255)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  profile              UserProfile?
+  refreshTokens        RefreshToken[]
+  passwordResetTokens  PasswordResetToken[]
+  properties           Property[]            @relation("SellerProperties")
+  favorites            Favorite[]
+  buyerInquiries       Inquiry[]             @relation("BuyerInquiries")
+  sellerInquiries      Inquiry[]             @relation("SellerInquiries")
+  buyerConversations   Conversation[]        @relation("BuyerConversations")
+  sellerConversations  Conversation[]        @relation("SellerConversations")
+  messages             Message[]
+  notifications        Notification[]
+  filedReports         PropertyReport[]      @relation("ReportReporter")
+  reviewedReports      PropertyReport[]      @relation("ReportReviewer")
+  statusChanges        PropertyStatusHistory[] @relation("StatusChangedBy")
+  adminLogs            AdminActivityLog[]
+  settingUpdates       PlatformSetting[]     @relation("SettingUpdatedBy")
+
+  @@index([role, isSuspended])
+  @@index([deletedAt])
+}
+
+model UserProfile {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  fullName     String  @db.VarChar(120)
+  phone        String? @db.VarChar(30)
+  province     String? @db.VarChar(80)
+  district     String? @db.VarChar(80)
+  municipality String? @db.VarChar(100)
+  wardNumber   Int?
+  address      String? @db.VarChar(255)
+  bio          String? @db.Text
+  avatarUrl    String? @db.VarChar(500)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.VarChar(128)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PropertyCategory {
+  id          String       @id @default(cuid())
+  name        String       @unique @db.VarChar(80)
+  slug        String       @unique @db.VarChar(80)
+  type        CategoryType
+  description String?      @db.Text
+  icon        String?      @db.VarChar(60)
+  sortOrder   Int          @default(0)
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  properties Property[]
+
+  @@index([type, isActive])
+}
+
+model Property {
+  id                 String        @id @default(cuid())
+  sellerId           String
+  categoryId         String
+  title              String        @db.VarChar(180)
+  slug               String        @unique @db.VarChar(220)
+  description        String        @db.Text
+  province           String        @db.VarChar(80)
+  district           String        @db.VarChar(80)
+  municipality       String        @db.VarChar(100)
+  wardNumber         Int?
+  address            String        @db.VarChar(255)
+  landmark           String?       @db.VarChar(180)
+  priceNpr           Decimal       @db.Decimal(15, 2)
+  negotiable         Boolean       @default(false)
+  areaValue          Decimal       @db.Decimal(12, 4)
+  areaUnit           AreaUnit
+  areaSqft           Decimal       @db.Decimal(14, 4) // Normalized internal area in square feet
+  roadAccess         Boolean       @default(true)
+  roadWidth          Decimal?      @db.Decimal(8, 2)
+  sellerContactName  String        @db.VarChar(120)
+  sellerContactPhone String        @db.VarChar(30)
+  sellerContactEmail String?       @db.VarChar(160)
+  status             ListingStatus @default(DRAFT)
+  isFeatured         Boolean       @default(false)
+  adminRemarks       String?       @db.Text
+  publishedAt        DateTime?
+  viewCount          Int           @default(0)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  deletedAt          DateTime?
+
+  seller           User                    @relation("SellerProperties", fields: [sellerId], references: [id])
+  category         PropertyCategory        @relation(fields: [categoryId], references: [id])
+  images           PropertyImage[]
+  houseDetail      HouseDetail?
+  landDetail       LandDetail?
+  amenities        PropertyAmenity[]
+  favorites        Favorite[]
+  inquiries        Inquiry[]
+  conversations    Conversation[]
+  reports          PropertyReport[]
+  statusHistory    PropertyStatusHistory[]
+
+  @@index([status, deletedAt])
+  @@index([sellerId, status])
+  @@index([categoryId, status])
+  @@index([province, district, status])
+  @@index([priceNpr])
+  @@index([areaSqft])
+  @@index([isFeatured, status])
+  @@index([createdAt])
+}
+
+model HouseDetail {
+  id               String            @id @default(cuid())
+  propertyId       String            @unique
+  bedrooms         Int?
+  bathrooms        Int?
+  kitchens         Int?
+  livingRooms      Int?
+  floors           Int?
+  builtUpAreaSqft  Decimal?          @db.Decimal(14, 4)
+  parkingSpaces    Int               @default(0)
+  furnishingStatus FurnishingStatus? @default(UNFURNISHED)
+  waterSupply      Boolean           @default(true)
+  electricity      Boolean           @default(true)
+  drainage         Boolean           @default(true)
+  internet         Boolean           @default(false)
+  gardenOrBalcony  Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model LandDetail {
+  id                String          @id @default(cuid())
+  propertyId        String          @unique
+  landShape         String?         @db.VarChar(60)
+  roadType          RoadType?
+  waterAvailability Boolean         @default(false)
+  electricityAvailability Boolean   @default(false)
+  landUseCategory   LandUseCategory @default(RESIDENTIAL)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model PropertyImage {
+  id         String  @id @default(cuid())
+  propertyId String
+  url        String  @db.VarChar(500)
+  altText    String? @db.VarChar(180)
+  sortOrder  Int     @default(0)
+  isPrimary  Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, sortOrder])
+}
+
+model Amenity {
+  id          String  @id @default(cuid())
+  name        String  @unique @db.VarChar(80)
+  slug        String  @unique @db.VarChar(80)
+  description String? @db.VarChar(255)
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+
+  properties PropertyAmenity[]
+}
+
+model PropertyAmenity {
+  propertyId String
+  amenityId  String
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity  Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, amenityId])
+  @@index([amenityId])
+}
+
+model Favorite {
+  userId     String
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, propertyId])
+  @@index([propertyId])
+}
+
+model Inquiry {
+  id         String        @id @default(cuid())
+  propertyId String
+  buyerId    String
+  sellerId   String
+  message    String        @db.Text
+  status     InquiryStatus @default(OPEN)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  property     Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  buyer        User          @relation("BuyerInquiries", fields: [buyerId], references: [id])
+  seller       User          @relation("SellerInquiries", fields: [sellerId], references: [id])
+  conversation Conversation?
+
+  @@unique([propertyId, buyerId])
+  @@index([buyerId, createdAt])
+  @@index([sellerId, status])
+  @@index([propertyId])
+}
+
+model Conversation {
+  id            String   @id @default(cuid())
+  inquiryId     String   @unique
+  propertyId    String
+  buyerId       String
+  sellerId      String
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  inquiry  Inquiry   @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  property Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  buyer    User      @relation("BuyerConversations", fields: [buyerId], references: [id])
+  seller   User      @relation("SellerConversations", fields: [sellerId], references: [id])
+  messages Message[]
+
+  @@index([buyerId, lastMessageAt])
+  @@index([sellerId, lastMessageAt])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String   @db.Text
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id])
+
+  @@index([conversationId, createdAt])
+  @@index([senderId, isRead])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String           @db.VarChar(160)
+  body      String           @db.VarChar(500)
+  link      String?          @db.VarChar(300)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model PropertyReport {
+  id          String       @id @default(cuid())
+  propertyId  String
+  reporterId  String
+  reason      ReportReason
+  details     String?      @db.Text
+  status      ReportStatus @default(PENDING)
+  adminRemark String?      @db.Text
+  reviewedById String?
+  reviewedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  reporter    User     @relation("ReportReporter", fields: [reporterId], references: [id])
+  reviewedBy  User?    @relation("ReportReviewer", fields: [reviewedById], references: [id])
+
+  @@index([status, createdAt])
+  @@index([propertyId])
+}
+
+model PropertyStatusHistory {
+  id          String        @id @default(cuid())
+  propertyId  String
+  changedById String
+  fromStatus  ListingStatus?
+  toStatus    ListingStatus
+  remarks     String?       @db.Text
+  createdAt   DateTime      @default(now())
+
+  property  Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  changedBy User     @relation("StatusChangedBy", fields: [changedById], references: [id])
+
+  @@index([propertyId, createdAt])
+}
+
+model AdminActivityLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String   @db.VarChar(120)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(80)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([adminId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model PlatformSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique @db.VarChar(100)
+  value       Json
+  description String?  @db.VarChar(255)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation("SettingUpdatedBy", fields: [updatedById], references: [id])
+}
