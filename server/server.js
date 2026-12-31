@@ -15,7 +15,10 @@ async function start() {
         await prisma_1.prisma.$connect();
         console.log('[Sridi] MySQL connected via Prisma');
         server.listen(env_1.env.PORT, () => {
-            console.log(`[Sridi] API listening on http://localhost:${env_1.env.PORT}/api/v1`);
+            console.log('\n[Sridi] App is running');
+            console.log(`[Sridi] Frontend: http://localhost:${env_1.env.PORT}/`);
+            console.log(`[Sridi] API:      http://localhost:${env_1.env.PORT}/api/v1`);
+            console.log('[Sridi] Press Ctrl+C to stop the server.\n');
         });
     }
     catch (error) {
