@@ -1,0 +1,21 @@
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.field label { color: #56665d; font-size: 12px; font-weight: 650; }
+.field input, .field select, .field textarea, .filters input, .filters select {
+  width: 100%;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid #d8e0da;
+  border-radius: 5px;
+  background: white;
+  color: #27372f;
+}
+.field textarea { min-height: 120px; resize: vertical; }
+.search-box .field:last-child { grid-column: 1 / -1; }
+.search-box button { width: 100%; }
+.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 24px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.filters .button { grid-column: 1 / -1; }
+.form-card { max-width: 470px; margin: 48px auto; padding: 28px; }
+.form-card h1 { margin-bottom: 6px; font-size: 31px; }
+.form-card form { margin-top: 22px; }
+.form-card .button { width: 100%; }

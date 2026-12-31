@@ -1,0 +1,13 @@
+#app[data-page="about"] .layout,
+#app[data-page="contact"] .layout,
+#app[data-page="terms"] .layout,
+#app[data-page="privacy-policy"] .layout { max-width: 900px; }
+#app[data-page="about"] .layout p,
+#app[data-page="contact"] .layout p,
+#app[data-page="terms"] .layout p,
+#app[data-page="privacy-policy"] .layout p { max-width: 760px; line-height: 1.8; }
+#app[data-page="faq"] details { margin: 12px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+#app[data-page="faq"] summary { color: var(--green); font-weight: 700; cursor: pointer; }
+#app[data-page="faq"] details p { margin: 12px 0 0; color: var(--muted); line-height: 1.6; }
+#app[data-page="dashboard"] .actions { margin: 20px 0; }
+#app[data-page="property"] .property-detail > div > img { display: block; }
