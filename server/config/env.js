@@ -1,45 +1,46 @@
-﻿"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.isProduction = exports.env = exports.clientOrigins = void 0;
-const zod_1 = require("zod");
-const dotenv_1 = __importDefault(require("dotenv"));
-dotenv_1.default.config();
-const envSchema = zod_1.z.object({
-    NODE_ENV: zod_1.z.enum(['development', 'test', 'production']).default('development'),
-    PORT: zod_1.z.coerce.number().default(8000),
-    // Comma-separated list of allowed browser origins (e.g. http://localhost:3000,http://127.0.0.1:3000)
-    CLIENT_URL: zod_1.z
-        .string()
-        .min(1)
-        .default('http://localhost:3000')
-        .refine((value) => {
-        const origins = value.split(',').map((s) => s.trim()).filter(Boolean);
-        return origins.length > 0 && origins.every((origin) => zod_1.z.string().url().safeParse(origin).success);
-    }, { message: 'CLIENT_URL must contain one or more comma-separated valid URLs' }),
-    DATABASE_URL: zod_1.z.string().min(1),
-    JWT_ACCESS_SECRET: zod_1.z.string().min(16),
-    JWT_REFRESH_SECRET: zod_1.z.string().min(16),
-    JWT_ACCESS_EXPIRES_IN: zod_1.z.string().default('15m'),
-    JWT_REFRESH_EXPIRES_IN: zod_1.z.string().default('7d'),
-    PASSWORD_RESET_EXPIRES_IN: zod_1.z.string().default('30m'),
-    SMTP_HOST: zod_1.z.string().optional(),
-    SMTP_PORT: zod_1.z.coerce.number().optional(),
-    SMTP_USER: zod_1.z.string().optional(),
-    SMTP_PASS: zod_1.z.string().optional(),
-    EMAIL_FROM: zod_1.z.string().default('Sridi Real Estate <no-reply@sridi.example>'),
-    MAX_UPLOAD_FILES: zod_1.z.coerce.number().int().positive().default(10),
-    MAX_UPLOAD_SIZE_MB: zod_1.z.coerce.number().positive().default(5),
-    UPLOAD_DIR: zod_1.z.string().trim().min(1).optional(),
-});
-const parsed = envSchema.parse(process.env);
-exports.clientOrigins = Array.from(new Set(parsed.CLIENT_URL.split(',').map((origin) => origin.trim()).filter(Boolean)));
-exports.env = {
-    ...parsed,
-    // Primary public origin used for links inside emails (password reset, etc.)
-    CLIENT_URL: exports.clientOrigins[0] ?? 'http://localhost:3000',
-};
-exports.isProduction = exports.env.NODE_ENV === 'production';
+const settings = require("../../config.js");
 
+const required = ["DATABASE_URL", "JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"];
+for (const name of required) {
+  if (!settings[name] || String(settings[name]).length < 16) {
+    throw new Error(`Set a valid ${name} value in config.js.`);
+  }
+}
+
+const clientOrigins = String(settings.CLIENT_URL || "http://localhost:8000")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+if (clientOrigins.length === 0) {
+  throw new Error("Set at least one valid CLIENT_URL in config.js.");
+}
+
+const env = {
+  NODE_ENV: settings.NODE_ENV || "development",
+  PORT: Number(settings.PORT || 8000),
+  DATABASE_URL: settings.DATABASE_URL,
+  JWT_ACCESS_SECRET: settings.JWT_ACCESS_SECRET,
+  JWT_REFRESH_SECRET: settings.JWT_REFRESH_SECRET,
+  JWT_ACCESS_EXPIRES_IN: settings.JWT_ACCESS_EXPIRES_IN || "15m",
+  JWT_REFRESH_EXPIRES_IN: settings.JWT_REFRESH_EXPIRES_IN || "7d",
+  PASSWORD_RESET_EXPIRES_IN: settings.PASSWORD_RESET_EXPIRES_IN || "30m",
+  SMTP_HOST: settings.SMTP_HOST || "",
+  SMTP_PORT: Number(settings.SMTP_PORT || 587),
+  SMTP_USER: settings.SMTP_USER || "",
+  SMTP_PASS: settings.SMTP_PASS || "",
+  EMAIL_FROM: settings.EMAIL_FROM || "Sridi Real Estate <no-reply@sridi.example>",
+  MAX_UPLOAD_FILES: Number(settings.MAX_UPLOAD_FILES || 10),
+  MAX_UPLOAD_SIZE_MB: Number(settings.MAX_UPLOAD_SIZE_MB || 5),
+  UPLOAD_DIR: settings.UPLOAD_DIR || "./uploads",
+  CLIENT_URL: clientOrigins[0],
+};
+
+process.env.NODE_ENV = env.NODE_ENV;
+process.env.DATABASE_URL = env.DATABASE_URL;
+
+module.exports = {
+  clientOrigins,
+  env,
+  isProduction: env.NODE_ENV === "production",
+};

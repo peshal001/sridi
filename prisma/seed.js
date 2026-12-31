@@ -1,4 +1,7 @@
-"use strict";
+﻿"use strict";
+const settings = require("../config.js");
+process.env.DATABASE_URL = settings.DATABASE_URL;
+process.env.NODE_ENV = settings.NODE_ENV || "development";
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -426,3 +429,4 @@ main()
     .finally(async () => {
     await prisma.$disconnect();
 });
+

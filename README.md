@@ -8,7 +8,7 @@ Requirements: Node.js 20 or newer and MySQL 8 / MariaDB 10.5 or newer.
 
 1. Start MySQL.
 2. Import `database.sql` using phpMyAdmin or the MySQL command line. It creates `sridi_real_estate` and all tables.
-3. Copy `.env.example` to `.env`. Set `DATABASE_URL` for your MySQL user and set long random JWT secrets.
+3. Open `config.js` and set `DATABASE_URL` for your MySQL user. Replace both JWT secrets with long random values before using a shared or public server.
 4. From this project folder, run:
 
    ```powershell
@@ -21,6 +21,8 @@ Requirements: Node.js 20 or newer and MySQL 8 / MariaDB 10.5 or newer.
 5. Open `http://localhost:8000`.
 
 The site, API, uploaded photos, and realtime socket all use the same server and port. Use `npm run dev` as the same local start command.
+
+`node_modules/` is intentionally not included. `npm install` recreates only the JavaScript server and database packages listed in `package.json`; the project has no React, React DOM, Next.js, Tailwind, or TypeScript dependency. Server and database settings live in `config.js`; no `.env` file is used.
 
 ## Demo accounts
 
@@ -35,7 +37,7 @@ After seeding:
 ## Project layout
 
 - `public/` — separate HTML pages, shared JavaScript, CSS files, and images.
-- `public/css/` — base, layout, components, forms, and responsive styles.
+- `public/css/` — base, layout, components, page-specific, forms, and responsive styles.
 - `public/js/api.js` — browser API and formatting helpers.
 - `public/js/app.js` — page rendering and browser interactions.
 - `server/` — JavaScript API routes, controllers, business rules, and socket events.
