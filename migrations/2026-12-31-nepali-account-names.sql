@@ -26,6 +26,15 @@ SET listing.`sellerContactName` = CASE seller.`email`
 END
 WHERE seller.`email` IN ('seller@sridi.example', 'seller2@sridi.example');
 
+-- Clean legacy contact labels for existing listings and profiles as well.
+UPDATE `Property`
+SET `sellerContactName` = TRIM(REPLACE(`sellerContactName`, ' (DEMO)', ''))
+WHERE `sellerContactName` LIKE '%(DEMO)%';
+
+UPDATE `UserProfile`
+SET `fullName` = TRIM(REPLACE(`fullName`, ' (DEMO)', ''))
+WHERE `fullName` LIKE '%(DEMO)%';
+
 UPDATE `Property`
 SET `title` = 'Biratnagar Residential Plot',
     `description` = 'This listing needs clearer photographs and additional information before it can be reviewed again.'

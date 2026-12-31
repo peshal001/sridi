@@ -13,6 +13,9 @@ const errors_2 = require("../utils/errors");
 const units_1 = require("../utils/units");
 const locations_1 = require("../utils/locations");
 exports.PUBLIC_STATUSES = ['APPROVED', 'RESERVED', 'SOLD'];
+function cleanContactName(value) {
+    return typeof value === 'string' ? value.replace(/\s*\(DEMO\)\s*/gi, '').trim() : value;
+}
 exports.propertyInclude = {
     images: { orderBy: { sortOrder: 'asc' } },
     amenities: { include: { amenity: true } },
@@ -59,7 +62,7 @@ function formatProperty(p, includeSellerContact = false) {
         areaSqft: Number(p.areaSqft),
         roadAccess: p.roadAccess,
         roadWidth: p.roadWidth ? Number(p.roadWidth) : null,
-        sellerContactName: p.sellerContactName ?? p.seller.profile?.fullName ?? null,
+        sellerContactName: cleanContactName(p.sellerContactName ?? p.seller.profile?.fullName ?? null),
         sellerContactPhone: includeSellerContact ? p.sellerContactPhone : null,
         sellerContactEmail: includeSellerContact ? p.sellerContactEmail : null,
         status: p.status,
@@ -72,7 +75,7 @@ function formatProperty(p, includeSellerContact = false) {
         category: { id: p.category.id, name: p.category.name, slug: p.category.slug, type: p.category.type },
         seller: {
             id: p.seller.id,
-            fullName: p.seller.profile?.fullName ?? p.sellerContactName,
+            fullName: cleanContactName(p.seller.profile?.fullName ?? p.sellerContactName),
             avatarUrl: p.seller.profile?.avatarUrl ?? null,
             district: p.seller.profile?.district ?? p.district,
             memberSince: p.seller.createdAt,
