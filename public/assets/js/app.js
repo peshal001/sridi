@@ -2,7 +2,7 @@
 const { API, data, esc, img, money, toast } = window.Sridi;
 const app = document.querySelector("#app");
 const propertyCard = (p) =>
-  `<article class="card"><a href="/pages/property.html?slug=${encodeURIComponent(p.slug || p.id)}"><img src="${esc(img(p))}" alt="${esc(p.title)}"></a><div class="card-body"><span class="pill">${esc(p.category?.name || p.category?.type || "Property")}</span><h3><a href="/pages/property.html?slug=${encodeURIComponent(p.slug || p.id)}">${esc(p.title)}</a></h3><p class="muted">${esc([p.municipality, p.district].filter(Boolean).join(", "))}</p><div class="price">${money(p.priceNpr)}</div></div></article>`;
+  `<article class="card property-card"><a class="property-card-image" href="/pages/property.html?slug=${encodeURIComponent(p.slug || p.id)}"><img src="${esc(img(p))}" alt="${esc(p.title)}">${p.isFeatured ? '<span class="property-featured">Featured</span>' : ""}</a><div class="card-body"><span class="pill">${esc(p.category?.name || p.category?.type || "Property")}</span><h3><a href="/pages/property.html?slug=${encodeURIComponent(p.slug || p.id)}">${esc(p.title)}</a></h3><p class="property-card-location">${esc([p.municipality, p.district].filter(Boolean).join(", "))}</p><div class="property-card-bottom"><div class="price">${money(p.priceNpr)}</div><span>${esc(p.areaValue)} ${esc(p.areaUnit || "")}</span></div></div></article>`;
 function showDialog({ title, message = "", fields = [], confirmText = "Save", danger = false } = {}) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
@@ -19,7 +19,7 @@ function showDialog({ title, message = "", fields = [], confirmText = "Save", da
     dialog.querySelector("input,select,textarea,button[type=submit]")?.focus();
   });
 }
-const fieldLabel = (name) => name.replace(/([A-Z])/g, " $1").replace(/[_-]/g, " ").replace(/^./, (letter) => letter.toUpperCase());
+const fieldLabel = (name) => String(name ?? "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 function showDashboardPanel(title, description, content) {
   const heading = app.querySelector(".dashboard-top");
   const area = app.querySelector(".dashboard-content");
@@ -54,16 +54,26 @@ function navigate(hash) {
   window.location.href = `${pagePath}${query ? `?${query}` : ""}`;
 }
 async function home() {
-  const [featured, recent] = await Promise.all([
+  const [featured, recent, categories] = await Promise.all([
     data("/properties/featured").catch(() => []),
     data("/properties/recent").catch(() => []),
+    data("/categories").catch(() => []),
   ]);
-  return `<section class="hero"><div class="hero-inner"><div><span class="pill">Demonstration platform - TU BCA academic project</span><h1>Property in Nepal, made clear and direct.</h1><p>Explore houses, apartments, commercial spaces and land listed by sellers across Nepal. Compare options and ask questions directly.</p><div class="actions"><a class="button gold" href="#properties">Explore listings</a><a class="button outline" href="#register?role=SELLER">List your property</a></div></div><form class="search-box" id="hero-search"><h2>Find a property</h2><div class="fields"><div class="field"><label>Location</label><input name="q" placeholder="City, district or area"></div><div class="field"><label>Property type</label><select name="type"><option value="">Any type</option><option>HOUSE</option><option>LAND</option><option>APARTMENT</option><option>COMMERCIAL</option></select></div><div class="field"><label>Maximum budget</label><input name="maxPrice" type="number" placeholder="NPR"></div><div class="field"><label>Listing status</label><select name="status"><option value="">Available listings</option><option>APPROVED</option><option>RESERVED</option><option>SOLD</option></select></div></div><button class="button">Search properties</button></form></div></section><section class="section"><div class="section-head"><div><span class="eyebrow">Handpicked for you</span><h2>Featured properties</h2></div><a class="button outline small" href="#properties">Browse all properties</a></div><div class="grid">${featured.length ? featured.slice(0, 3).map(propertyCard).join("") : '<div class="empty">Featured listings will appear here.</div>'}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">Recently listed</span><h2>Explore properties</h2></div></div><div class="grid">${recent.length ? recent.slice(0, 6).map(propertyCard).join("") : '<div class="empty">Listings are unavailable. Check that the API and database are running.</div>'}</div><div class="notice"><strong>Ownership disclaimer:</strong> Administrator review checks listing content only. Buyers should independently verify ownership documents, land title and legal status before making commitments. All listings are demonstration data.</div></section>`;
+  const categoryTiles = categories.slice(0, 4).map((category) => `<a class="category-tile" href="/pages/properties.html?type=${encodeURIComponent(category.type)}"><span class="category-icon">${category.type === "HOUSE" ? "⌂" : category.type === "LAND" ? "▱" : category.type === "APARTMENT" ? "▥" : "▦"}</span><span><strong>${esc(category.name)}</strong><small>Explore ${esc(category.name.toLowerCase())} listings</small></span><b aria-hidden="true">→</b></a>`).join("");
+  return `<section class="hero"><div class="hero-inner"><div class="hero-copy"><span class="eyebrow hero-eyebrow">Find a place that fits your next chapter</span><h1>Explore property across Nepal with confidence.</h1><p>Compare homes, apartments, land, and commercial spaces. Keep the details together and contact sellers directly.</p><div class="actions"><a class="button gold" href="/pages/properties.html">Explore properties</a><a class="button hero-secondary" href="/pages/register.html?role=SELLER">List your property</a></div><div class="hero-proof"><span>Search by location</span><span>Compare options</span><span>Message sellers</span></div></div><form class="search-box home-search" id="hero-search"><span class="eyebrow">Start your search</span><h2>What are you looking for?</h2><div class="field"><label for="home-location">Location or keyword</label><input id="home-location" name="q" placeholder="District, city, or neighborhood"></div><div class="fields"><div class="field"><label for="home-type">Property type</label><select id="home-type" name="type"><option value="">Any type</option><option value="HOUSE">House</option><option value="LAND">Land</option><option value="APARTMENT">Apartment</option><option value="COMMERCIAL">Commercial</option></select></div><div class="field"><label for="home-budget">Maximum budget (NPR)</label><input id="home-budget" name="maxPrice" type="number" min="0" step="100000" placeholder="Any budget"></div></div><button class="button" type="submit">Search properties</button><a class="home-advanced-link" href="/pages/search.html">Open all search filters</a></form></div></section><section class="home-trust-strip"><div><strong>Clear listing details</strong><span>Compare location, price, and features</span></div><div><strong>Buyer and seller workspaces</strong><span>Keep your activity organized</span></div><div><strong>Direct inquiries</strong><span>Ask sellers about their listings</span></div></section><section class="section home-section"><div class="section-head"><div><span class="eyebrow">Browse your way</span><h2>Explore by property type</h2><p>Start with the kind of property you have in mind.</p></div><a class="text-link" href="/pages/properties.html">See all properties →</a></div><div class="category-grid">${categoryTiles || '<a class="category-tile" href="/pages/properties.html?type=HOUSE"><strong>Houses</strong><span>Explore house listings</span></a><a class="category-tile" href="/pages/properties.html?type=LAND"><strong>Land</strong><span>Explore land listings</span></a><a class="category-tile" href="/pages/properties.html?type=APARTMENT"><strong>Apartments</strong><span>Explore apartment listings</span></a><a class="category-tile" href="/pages/properties.html?type=COMMERCIAL"><strong>Commercial</strong><span>Explore commercial listings</span></a>'}</div></section><section class="home-featured-band"><div class="section"><div class="section-head"><div><span class="eyebrow">A closer look</span><h2>Featured properties</h2><p>Selected listings with useful details to help you compare.</p></div><a class="button outline small" href="/pages/properties.html?featured=true">View featured listings</a></div><div class="grid">${featured.length ? featured.slice(0, 3).map(propertyCard).join("") : '<div class="empty">Featured listings will appear here when they are available.</div>'}</div></div></section><section class="section home-section"><div class="section-head"><div><span class="eyebrow">Recently published</span><h2>New places to explore</h2><p>Browse the latest approved listings on Sridi.</p></div><a class="text-link" href="/pages/properties.html?sort=newest">Browse recent listings →</a></div><div class="grid">${recent.length ? recent.slice(0, 6).map(propertyCard).join("") : '<div class="empty">Listings are unavailable. Check that the API and database are running.</div>'}</div></section><section class="home-how"><div class="section"><div class="section-head"><div><span class="eyebrow">Simple steps</span><h2>From exploring to asking</h2></div></div><div class="how-grid"><article><span>01</span><h3>Find properties</h3><p>Use location, type, price, area, and feature filters to narrow your options.</p></article><article><span>02</span><h3>Compare the details</h3><p>Save listings and put up to three properties side by side for a closer look.</p></article><article><span>03</span><h3>Contact the seller</h3><p>Send an inquiry and continue the conversation from your buyer workspace.</p></article></div></div></section><section class="section home-disclaimer"><div class="notice"><strong>Before making a commitment:</strong> Listing review checks platform content only. It does not verify ownership, boundaries, legal status, or property condition. Confirm these details with the appropriate professionals and offices.</div></section>`;
 }
 async function detail(slug) {
   const record = await data("/properties/" + encodeURIComponent(slug));
   const p = record.property || record;
-  return `<section class="layout"><a class="muted" href="#properties">Back to properties</a><div class="property-detail" style="margin-top:20px"><div><img src="${esc(img(p))}" alt="${esc(p.title)}"><div class="facts"><div><small>Location</small>${esc([p.municipality, p.district, p.province].filter(Boolean).join(", "))}</div><div><small>Area</small>${esc(p.areaValue)} ${esc(p.areaUnit)}</div><div><small>Category</small>${esc(p.category?.name || p.category?.type)}</div><div><small>Status</small>${esc(p.status)}</div></div></div><aside class="panel"><span class="pill">${esc(p.status)}</span><h1>${esc(p.title)}</h1><div class="price">${money(p.priceNpr)}</div><p class="muted">${esc(p.address || p.municipality || "Nepal")}</p><p>${esc(p.description)}</p><div class="notice">Please verify all ownership papers and property details independently before paying or signing an agreement.</div><div class="actions"><button class="button" id="inquire">Contact seller</button><button class="button outline" id="compare">Add to compare</button><button class="button outline" id="favorite">Save</button><button class="button outline" id="report">Report listing</button></div></aside></div></section>`;
+  const images = p.images?.length ? p.images : [{ url: img(p), altText: p.title }];
+  const house = p.houseDetail;
+  const land = p.landDetail;
+  const location = [p.address, p.municipality, p.district, p.province].filter(Boolean).join(", ");
+  const specItems = p.category?.type === "LAND"
+    ? [["Land shape", land?.landShape], ["Land use", land?.landUseCategory], ["Road type", land?.roadType], ["Road width", p.roadWidth ? `${p.roadWidth} ft` : null]]
+    : [["Bedrooms", house?.bedrooms], ["Bathrooms", house?.bathrooms], ["Floors", house?.floors], ["Parking spaces", house?.parkingSpaces], ["Built-up area", house?.builtUpAreaSqft ? `${house.builtUpAreaSqft} sq. ft.` : null], ["Furnishing", house?.furnishingStatus ? fieldLabel(house.furnishingStatus) : null]];
+  const facts = [["Property type", p.category?.name || fieldLabel(p.category?.type)], ["Land area", `${p.areaValue} ${p.areaUnit}`], ["Area in sq. ft.", `${Number(p.areaSqft || 0).toLocaleString()} sq. ft.`], ["Road access", p.roadAccess ? "Available" : "Not specified"], ...specItems].filter(([, value]) => value !== undefined && value !== null && value !== "");
+  return `<section class="property-page"><nav class="property-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a><span>/</span><a href="/pages/properties.html">Properties</a><span>/</span><span>${esc(p.category?.name || "Property details")}</span></nav><div class="property-detail-heading"><div><span class="eyebrow">${esc(p.category?.name || "Property listing")}</span><h1>${esc(p.title)}</h1><p class="property-address">${esc(location)}</p></div><span class="status-badge status-${String(p.status).toLowerCase()}">${esc(fieldLabel(String(p.status).toLowerCase()))}</span></div><div class="property-detail-layout"><div class="property-gallery"><div class="property-main-image"><img id="primary-photo" src="${esc(img({ images }))}" alt="${esc(images[0]?.altText || p.title)}"><span class="gallery-count">${images.length} photo${images.length === 1 ? "" : "s"}</span></div>${images.length > 1 ? `<div class="property-thumbnails" aria-label="Property photos">${images.map((image, index) => `<button type="button" class="property-thumbnail ${index === 0 ? "is-selected" : ""}" data-gallery-image="${esc(img({ images: [image] }))}" data-gallery-alt="${esc(image.altText || p.title)}" aria-label="View photo ${index + 1}"><img src="${esc(img({ images: [image] }))}" alt=""></button>`).join("")}</div>` : ""}<section class="property-content-card"><span class="eyebrow">About this property</span><h2>Property overview</h2><p class="property-description">${esc(p.description || "The seller has not added a description yet.")}</p><div class="property-detail-facts">${facts.map(([label, value]) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")}</div></section>${p.amenities?.length ? `<section class="property-content-card"><span class="eyebrow">Property features</span><h2>Amenities</h2><div class="amenity-list">${p.amenities.map((amenity) => `<span><i aria-hidden="true">✓</i>${esc(amenity.name)}</span>`).join("")}</div></section>` : ""}<section class="property-content-card property-verification"><span class="eyebrow">Review before you decide</span><h2>Verify the details independently</h2><p>Platform review checks listing content only. It does not confirm ownership, boundaries, title, legal status, permits, or property condition. Review documents with the appropriate professionals and offices before making a commitment.</p></section></div><aside class="property-contact-column"><section class="property-contact-card"><span class="eyebrow">Asking price</span><div class="property-detail-price">${money(p.priceNpr)}</div>${p.negotiable ? '<span class="pill">Price is negotiable</span>' : ""}<div class="property-contact-actions"><button class="button" id="inquire">Contact seller</button><button class="button outline" id="favorite" aria-pressed="${!!record.isFavorite}">${record.isFavorite ? "Saved to favorites" : "Save property"}</button><button class="button outline" id="compare">Add to compare</button><button class="text-button" id="report">Report listing</button></div><div class="seller-contact"><span class="seller-avatar">${esc((p.sellerContactName || p.seller?.fullName || "S").trim().charAt(0).toUpperCase())}</span><div><strong>${esc(p.sellerContactName || p.seller?.fullName || "Property seller")}</strong><small>${esc(p.seller?.district || p.district || "Nepal")}</small></div></div>${p.sellerContactPhone ? `<a class="seller-contact-link" href="tel:${esc(p.sellerContactPhone)}">Phone: ${esc(p.sellerContactPhone)}</a>` : ""}${p.sellerContactEmail ? `<a class="seller-contact-link" href="mailto:${esc(p.sellerContactEmail)}">Email the seller</a>` : ""}</section><section class="property-contact-card property-listing-meta"><h2>Listing details</h2><div><span>Published</span><strong>${p.publishedAt ? esc(new Date(p.publishedAt).toLocaleDateString()) : "Recently"}</strong></div><div><span>Views</span><strong>${esc(p.viewCount || 0)}</strong></div><div><span>Inquiries</span><strong>${esc(p.stats?.inquiries || 0)}</strong></div><div><span>Listing reference</span><strong>${esc(p.id)}</strong></div></section></aside></div>${record.related?.length ? `<section class="related-properties"><div class="section-head"><div><span class="eyebrow">Keep exploring</span><h2>Similar properties</h2></div><a class="text-link" href="/pages/properties.html">Browse all properties →</a></div><div class="grid">${record.related.map(propertyCard).join("")}</div></section>` : ""}</section>`;
 }
 async function authPage(kind) {
   const register = kind === "register",
@@ -77,34 +87,57 @@ async function authPage(kind) {
         ? "Choose a new password"
         : "Welcome back";
   const params = new URLSearchParams(location.search);
-  return `<section class="layout"><div class="form-card"><h1>${title}</h1><p class="muted">${register ? "Join Sridi to explore or list properties." : forgot ? "We will provide reset instructions for your email." : reset ? "Enter the reset token and new password." : "Sign in to continue to your dashboard."}</p><form id="auth-form">${register ? '<div class="field"><label>Full name</label><input name="fullName" required></div>' : ""}${!reset ? '<div class="field"><label>Email</label><input name="email" type="email" required></div>' : ""}${reset ? `<div class="field"><label>Reset token</label><input name="token" required value="${esc(params.get("token") || "")}"></div>` : ""}${!forgot ? `<div class="field"><label>Password</label><input name="password" type="password" required minlength="8"></div>` : ""}${register ? '<div class="field"><label>Account type</label><select name="role"><option value="BUYER">Buyer</option><option value="SELLER">Seller</option></select></div>' : ""}<button class="button">${register ? "Create account" : forgot ? "Send reset instructions" : reset ? "Save new password" : "Log in"}</button><p class="error" id="auth-error"></p></form>${kind === "login" ? '<p><a href="#forgot-password">Forgot password?</a></p>' : ""}<p class="muted"><a href="#${register ? "login" : "register"}">${register ? "Log in" : "Create account"}</a></p></div></section>`;
+  const login = kind === "login";
+  const demoAccounts = [
+    { role: "Administrator", email: "admin@sridi.example", password: "Admin@123" },
+    { role: "Seller", email: "seller@sridi.example", password: "Seller@123" },
+    { role: "Buyer", email: "buyer@sridi.example", password: "Buyer@123" },
+  ];
+  const summary = register
+    ? "Create a buyer account to explore and save listings, or a seller account to publish property details."
+    : login
+      ? "Sign in to manage your listings, conversations, saved properties, and account settings."
+      : forgot
+        ? "Enter the email address connected to your account and we will provide reset instructions."
+        : "Use the reset token from your reset link to choose a new password.";
+  const formTitle = reset ? "Choose a new password" : forgot ? "Reset your password" : title;
+  return `<section class="auth-page"><div class="auth-layout"><aside class="auth-intro"><a class="auth-brand" href="/"><span class="brand-mark">S</span><span>Sridi</span></a><span class="eyebrow">Property in Nepal</span><h1>${register ? "Start your next property journey." : login ? "Welcome back to Sridi." : "Keep your account secure."}</h1><p>${register ? "Create an account to compare homes, save places you like, or share a property with buyers." : login ? "Your property activity and conversations are ready when you are." : "Follow the steps below to get back into your account."}</p><ul class="auth-benefits">${(register ? ["Save and compare properties", "Contact sellers from one workspace", "Manage listings and buyer inquiries"] : login ? ["Keep saved properties in one place", "Follow messages and inquiries", "Manage your property workspace"] : ["Reset access using your email", "Choose a new password", "Return to your workspace"] ).map((item) => `<li><span>✓</span>${item}</li>`).join("")}</ul><div class="auth-intro-note"><strong>Sridi is a demonstration platform.</strong><span>Confirm property details and ownership through the appropriate official sources.</span></div></aside><div class="auth-card-wrap"><div class="auth-card"><span class="eyebrow">${register ? "Create an account" : login ? "Sign in" : "Account recovery"}</span><h2>${formTitle}</h2><p class="muted">${summary}</p><form id="auth-form" class="auth-form">${register ? '<div class="field"><label for="auth-name">Full name</label><input id="auth-name" name="fullName" autocomplete="name" required minlength="2" placeholder="Your full name"></div>' : ""}${!reset ? `<div class="field"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" autocomplete="email" required placeholder="you@example.com"></div>` : ""}${reset ? `<div class="field"><label for="auth-token">Reset token</label><input id="auth-token" name="token" required value="${esc(params.get("token") || "")}" autocomplete="one-time-code"></div>` : ""}${!forgot ? `<div class="field"><label for="auth-password">${reset ? "New password" : "Password"}</label><div class="password-field"><input id="auth-password" name="password" type="password" autocomplete="${reset ? "new-password" : login ? "current-password" : "new-password"}" required minlength="8" placeholder="At least 8 characters"><button type="button" class="password-toggle" data-password-toggle aria-label="Show password">Show</button></div></div>` : ""}${register ? `<fieldset class="role-picker"><legend>How will you use Sridi?</legend><label><input type="radio" name="role" value="BUYER" checked><span><strong>Buyer</strong><small>Explore, save, and compare properties</small></span></label><label><input type="radio" name="role" value="SELLER"><span><strong>Seller</strong><small>List properties and respond to buyers</small></span></label></fieldset>` : ""}<button class="button auth-submit" type="submit">${register ? "Create my account" : forgot ? "Send reset instructions" : reset ? "Save new password" : "Log in"}</button><p class="error" id="auth-error" aria-live="polite"></p></form>${login ? `<a class="auth-text-link" href="/pages/forgot-password.html">Forgot your password?</a><div class="demo-access"><div><strong>Quick demo access</strong><span>Choose an account to fill the login form.</span></div><div class="demo-account-list">${demoAccounts.map((account) => `<button type="button" class="demo-account" data-demo-email="${account.email}" data-demo-password="${account.password}"><span>${account.role}</span><small>${account.email}</small></button>`).join("")}</div><p>Demo passwords: Admin@123, Seller@123, and Buyer@123.</p></div>` : ""}<p class="auth-switch">${register ? "Already have an account?" : forgot || reset ? "Remembered your password?" : "New to Sridi?"} <a href="/pages/${register ? "login" : "register"}.html">${register ? "Log in" : forgot || reset ? "Return to log in" : "Create an account"}</a></p></div></div></div></section>`;
 }
 async function otherPage(name) {
   const copy = {
-    about: [
-      "About Sridi",
-      "A demonstration real estate marketplace for exploring homes, land and commercial properties across Nepal.",
-    ],
-    faq: [
-      "Frequently asked questions",
-      "Listings and users are demonstration data. Listing approval does not verify ownership. Buyers should confirm documents with the appropriate offices.",
-    ],
-    contact: [
-      "Contact",
-      "For this academic demonstration, contact details are managed by the platform administrator.",
-    ],
-    terms: [
-      "Terms and conditions",
-      "Use this demonstration platform responsibly. All listing information is illustrative. Buyers must verify property ownership, land title, boundaries, approvals, and legal status independently before making a commitment.",
-    ],
-    "privacy-policy": [
-      "Privacy policy",
-      "Sridi stores account and listing information in its demonstration database so users can manage listings, favorites, inquiries, reports, and messages. Do not enter sensitive personal or financial information into this academic demo.",
-    ],
+    about: ["About Sridi", "A property discovery and communication platform created as a TU BCA academic demonstration."],
+    faq: ["Frequently asked questions", "Guidance on searching, accounts, seller listings, communication, and property verification."],
+    contact: ["Contact Sridi", "Find the platform contact details and the right place to ask property or account questions."],
+    terms: ["Terms of use", "Guidance for using this academic demonstration platform and understanding the limits of its listing review."],
+    "privacy-policy": ["Privacy information", "A summary of the account and marketplace data used by Sridi's demonstration features."],
   };
   const [title, body] = copy[name] || copy.about;
-  const content = name === "about" ? `<div class="info-grid"><article class="info-card"><span class="shortcut-icon">⌕</span><h2>Explore clearly</h2><p>Browse listings and narrow results by location, type, price, area, and other available details.</p></article><article class="info-card"><span class="shortcut-icon">⇄</span><h2>Compare options</h2><p>Keep up to three properties together while you review their listed details.</p></article><article class="info-card"><span class="shortcut-icon">✉</span><h2>Talk directly</h2><p>Signed-in buyers can send inquiries and continue conversations with sellers.</p></article></div>` : name === "faq" ? `<div class="faq-list"><details><summary>Are listings legally verified?</summary><p>No. Administrator review checks platform content and does not confirm ownership or legal status. Verify all documents independently.</p></details><details><summary>How can I contact a seller?</summary><p>Create a buyer account, open a property listing, and send an inquiry. You can follow the conversation from your workspace.</p></details><details><summary>How do sellers manage a listing?</summary><p>Sellers can save a draft, update listing details and photos, and submit the property for administrator review.</p></details><details><summary>Can I compare properties?</summary><p>Yes. Save properties to the comparison list and open Compare to review up to three listings side by side.</p></details><details><summary>What happens when I save a property?</summary><p>It appears in Saved properties in your buyer workspace so you can return to it later.</p></details></div>` : name === "contact" ? `<div class="info-grid"><article class="info-card"><span class="shortcut-icon">⌂</span><h2>Marketplace help</h2><p>For account access or platform questions, contact the administrator managing this demonstration.</p></article><article class="info-card"><span class="shortcut-icon">⚑</span><h2>Report a listing</h2><p>Open the property page and use Report listing to flag incorrect or concerning listing content.</p></article><article class="info-card"><span class="shortcut-icon">✉</span><h2>Property questions</h2><p>Buyers can ask sellers about a listing through the inquiry and messaging tools.</p></article></div>` : `<div class="panel"><h2>${name === "terms" ? "Using the marketplace" : "Information stored by Sridi"}</h2><p>${name === "terms" ? "Use your account respectfully. Keep listing information accurate, respond to inquiries appropriately, and review property information before making decisions." : "Account details support sign-in and profile management. Listing, favorite, inquiry, message, and report records support the marketplace features."}</p><p>${name === "terms" ? "Administrator approval is a platform moderation step and is not a promise about a property's ownership, condition, boundaries, or legal status." : "Avoid adding sensitive personal or financial information to this academic demonstration platform."}</p></div>`;
-  return `<section class="layout info-page"><span class="eyebrow">Sridi Real Estate</span><h1>${title}</h1><p class="muted info-lead">${body}</p>${content}<div class="notice">All content on this platform is demonstration data for a TU BCA academic project.</div></section>`;
+  let content = "";
+  if (name === "about") {
+    content = `<div class="info-page-hero"><span class="eyebrow">A clearer way to explore</span><h2>Property search, comparison, and seller conversations in one place.</h2><p>Sridi brings property listings and practical discovery tools together for buyers and sellers across Nepal. The project demonstrates how people can search by location and property details, compare options, and manage questions from a personal workspace.</p><a class="button" href="/pages/properties.html">Explore the catalogue</a></div><div class="info-grid"><article class="info-card"><span class="shortcut-icon">⌕</span><h2>Search with detail</h2><p>Filter properties by location, type, price, land area, features, and amenities.</p></article><article class="info-card"><span class="shortcut-icon">⇄</span><h2>Compare options</h2><p>Keep up to three listings together while you compare the information sellers provide.</p></article><article class="info-card"><span class="shortcut-icon">✉</span><h2>Keep conversations organized</h2><p>Buyers can ask sellers about a listing and follow replies from their workspace.</p></article></div><section class="info-process"><span class="eyebrow">How it works</span><div class="how-grid"><article><span>01</span><h3>Explore</h3><p>Browse the catalogue or use advanced filters to find relevant listings.</p></article><article><span>02</span><h3>Review</h3><p>Read the listing details, save a property, or compare it with other options.</p></article><article><span>03</span><h3>Connect</h3><p>Sign in as a buyer to send an inquiry and continue the conversation.</p></article></div></section><div class="notice"><strong>Demonstration scope:</strong> Sridi is an academic project. Listing review is a platform moderation step and does not verify ownership, legal status, boundaries, or property condition.</div>`;
+  } else if (name === "faq") {
+    const questions = [
+      ["Are the property listings legally verified?", "No. Administrator review checks listing content for the platform. It does not confirm ownership, title, boundaries, permits, legal status, or property condition. Verify documents with the appropriate offices and professionals."],
+      ["How do I search for a property?", "Open Properties or Advanced search. Filter by location, type, category, price, area, bedrooms, bathrooms, road access, parking, amenities, and other available details."],
+      ["How do I ask a seller a question?", "Create or sign in to a buyer account, open a listing, and choose Contact seller. Your inquiry and replies are available in your buyer workspace."],
+      ["How do sellers add a property?", "Create a seller account, open the seller workspace, and choose Create a listing. Sellers can save a draft, add photos, update details, and submit it for admin review."],
+      ["What does a pending listing mean?", "The seller has submitted the listing and it is waiting for administrator review. A pending listing is not shown as an approved public listing."],
+      ["Can I save and compare properties?", "Yes. Save a listing to your buyer workspace. Add up to three listings to the comparison list and review them side by side."],
+      ["What happens when I report a listing?", "The report is sent to the platform administrator for review. The report status and any administrator note can be seen in your workspace."],
+      ["What are the demo login accounts?", "The login page has buttons for the seeded administrator, seller, and buyer accounts. Select an account to fill its email and password, then choose Log in."],
+      ["How do I reset my password?", "Choose Forgot your password on the login page and follow the reset instructions provided by this demonstration setup."],
+      ["Are listings real offers?", "Listings and accounts are demonstration data for this academic project. Do not use them as a basis for a transaction."],
+    ];
+    content = `<div class="faq-page-tools"><span>${questions.length} answers</span><a class="button outline small" href="/pages/contact.html">Contact the platform</a></div><div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join("")}</div><div class="notice"><strong>Important:</strong> Listing approval is not legal verification. Independently confirm all documents, property details, and seller information.</div>`;
+  } else if (name === "contact") {
+    const contact = await data("/settings/public").catch(() => ({}));
+    content = `<div class="contact-grid"><section class="contact-card"><span class="shortcut-icon">✉</span><h2>Platform support</h2><p>For account access or website questions, contact the administrator managing this academic demonstration.</p>${contact.contactEmail ? `<a href="mailto:${esc(contact.contactEmail)}">${esc(contact.contactEmail)}</a>` : ""}${contact.contactPhone ? `<a href="tel:${esc(contact.contactPhone)}">${esc(contact.contactPhone)}</a>` : ""}</section><section class="contact-card"><span class="shortcut-icon">⌂</span><h2>Office details</h2><p>${esc(contact.officeAddress || "Contact details are managed by the platform administrator.")}</p>${contact.supportHours || contact.officeHours ? `<small>Hours: ${esc(contact.supportHours || contact.officeHours)}</small>` : ""}</section><section class="contact-card"><span class="shortcut-icon">⚑</span><h2>Report a listing</h2><p>Open a property page and choose Report listing. An administrator can review the report from the admin workspace.</p><a href="/pages/properties.html">Browse property listings</a></section></div><div class="contact-next-step"><div><span class="eyebrow">Property question?</span><h2>Ask the seller from a listing page.</h2><p>Sign in with a buyer account to send an inquiry and continue the conversation in your workspace.</p></div><a class="button" href="/pages/login.html">Buyer log in</a></div>`;
+  } else if (name === "terms") {
+    content = `<div class="policy-content"><section><h2>Using the demonstration</h2><p>Use Sridi respectfully and provide accurate account and listing information. The platform is an academic project, and its accounts, interactions, and listings may include demonstration data.</p></section><section><h2>Listing information</h2><p>Sellers are responsible for the accuracy of information and images they submit. Administrator review moderates content for the platform and does not verify property ownership, legal status, boundaries, permits, or condition.</p></section><section><h2>Independent checks</h2><p>Before making a property decision, verify the title, ownership, boundaries, access, approvals, taxes, and other relevant information through appropriate professionals and official offices.</p></section><section><h2>Platform availability</h2><p>Features and demonstration data may change as the academic project is updated. Do not rely on the platform as a transaction, escrow, legal, or financial service.</p></section></div>`;
+  } else {
+    content = `<div class="policy-content"><section><h2>Information used by the platform</h2><p>Account information supports sign-in and profile management. Listing details and photos support the property catalogue. Favorites, inquiries, messages, reports, and notifications support the related workspace features.</p></section><section><h2>Information you provide</h2><p>Only provide information needed for this demonstration. Do not enter passwords from other services, payment card details, bank information, or sensitive identity documents.</p></section><section><h2>Messages and reports</h2><p>Messages and reports are stored so the relevant participants and platform administrators can use the features and review activity.</p></section><section><h2>Demonstration data</h2><p>This academic project may use seeded demo accounts and example listings. Avoid treating demonstration records as real estate offers or verified identities.</p></section></div>`;
+  }
+  return `<section class="layout info-page"><span class="eyebrow">Sridi Real Estate</span><h1>${title}</h1><p class="muted info-lead">${body}</p>${content}</section>`;
 }
 async function render() {
   await header();
@@ -125,9 +158,11 @@ async function render() {
     else if (route === "compare") app.innerHTML = await comparePage();
     else app.innerHTML = await otherPage(route);
     if (route === "register" && params.get("role")) {
-      const roleSelect = document.querySelector('#auth-form [name="role"]');
-      if (["BUYER", "SELLER"].includes(params.get("role")))
-        roleSelect.value = params.get("role");
+      const roleValue = params.get("role");
+      if (["BUYER", "SELLER"].includes(roleValue)) {
+        const roleInput = [...document.querySelectorAll('#auth-form input[name="role"]')].find((input) => input.value === roleValue);
+        if (roleInput) roleInput.checked = true;
+      }
     }
     bind(route);
   } catch (error) {
@@ -135,21 +170,57 @@ async function render() {
   }
 }
 function bind(route) {
+  document.querySelectorAll("[data-demo-email]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const email = document.querySelector('#auth-form [name="email"]');
+      const password = document.querySelector('#auth-form [name="password"]');
+      if (!email || !password) return;
+      email.value = button.dataset.demoEmail;
+      password.value = button.dataset.demoPassword;
+      password.type = "password";
+      document.querySelector("[data-password-toggle]").textContent = "Show";
+      email.dispatchEvent(new Event("input", { bubbles: true }));
+      password.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector("#auth-error").textContent = "";
+      toast("Demo account filled in. Select Log in to continue.", "success");
+      password.focus();
+    });
+  });
+  document.querySelector("[data-password-toggle]")?.addEventListener("click", (event) => {
+    const input = document.querySelector("#auth-password");
+    if (!input) return;
+    input.type = input.type === "password" ? "text" : "password";
+    event.currentTarget.textContent = input.type === "password" ? "Show" : "Hide";
+    event.currentTarget.setAttribute("aria-label", input.type === "password" ? "Show password" : "Hide password");
+  });
+  const queryFromForm = (form) => {
+    const query = new URLSearchParams();
+    for (const [key, rawValue] of new FormData(form)) {
+      const value = String(rawValue).trim();
+      if (!value) continue;
+      if (key === "amenities") query.append(key, value);
+      else query.set(key, value);
+    }
+    return query;
+  };
   document.querySelector("#hero-search")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const p = new URLSearchParams(new FormData(e.currentTarget));
-    [...p].forEach(([k, v]) => {
-      if (!v) p.delete(k);
-    });
+    const p = queryFromForm(e.currentTarget);
     navigate("#properties?" + p);
   });
   document.querySelector("#filters")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const p = new URLSearchParams(new FormData(e.currentTarget));
-    [...p].forEach(([k, v]) => {
-      if (!v) p.delete(k);
-    });
+    const p = queryFromForm(e.currentTarget);
     navigate("#properties?" + p);
+  });
+  document.querySelectorAll("[data-gallery-image]").forEach((thumbnail) => {
+    thumbnail.addEventListener("click", () => {
+      const image = document.querySelector("#primary-photo");
+      if (!image) return;
+      image.src = thumbnail.dataset.galleryImage;
+      image.alt = thumbnail.dataset.galleryAlt || "Property photo";
+      document.querySelectorAll("[data-gallery-image]").forEach((item) => item.classList.toggle("is-selected", item === thumbnail));
+    });
   });
   document
     .querySelector("#auth-form")
@@ -219,7 +290,13 @@ function bind(route) {
       const key = new URLSearchParams(location.search).get("slug") || "";
       const p = await data("/properties/" + encodeURIComponent(key));
       await data("/favorites/" + (p.property || p).id, { method: "POST" });
-      toast("Property saved to your favorites.", "success");
+      const favorite = document.querySelector("#favorite");
+      const wasSaved = favorite?.getAttribute("aria-pressed") === "true";
+      if (favorite) {
+        favorite.setAttribute("aria-pressed", String(!wasSaved));
+        favorite.textContent = wasSaved ? "Save property" : "Saved to favorites";
+      }
+      toast(wasSaved ? "Property removed from your favorites." : "Property saved to your favorites.", "success");
     } catch (error) {
       toast(error.message, "error");
     }
@@ -315,7 +392,7 @@ async function dashboardView(section) {
   let html = "";
   const rowsTable = (rows, keys, action) =>
     rows?.length
-      ? `<div class="table-wrap" role="region" aria-label="Records table" tabindex="0"><table class="data-table"><thead><tr>${keys.map((k) => `<th scope="col">${esc(k[0])}</th>`).join("")}<th scope="col">Action</th></tr></thead><tbody>${rows.map((x) => `<tr data-admin-row data-admin-filter="${esc(x.status || x.role || (x.isActive === undefined ? "" : x.isActive ? "ACTIVE" : "INACTIVE"))}">${keys.map((k) => `<td>${esc(k[1](x) ?? "—")}</td>`).join("")}<td>${action ? action(x) : "—"}</td></tr>`).join("")}</tbody></table></div>`
+      ? `<div class="table-wrap" role="region" aria-label="Records table" tabindex="0"><table class="data-table"><thead><tr>${keys.map((k, index) => `<th scope="col"><button class="table-sort" type="button" data-admin-sort="${index}" aria-label="Sort by ${esc(k[0])}">${esc(k[0])}<span aria-hidden="true">↕</span></button></th>`).join("")}<th scope="col">Action</th></tr></thead><tbody>${rows.map((x) => `<tr data-admin-row data-admin-filter="${esc(x.status || x.role || (x.isSuspended ? "SUSPENDED" : x.isActive === undefined ? "" : x.isActive ? "ACTIVE" : "INACTIVE"))}">${keys.map((k) => { const value = k[1](x) ?? "—"; return `<td>${/status|availability|role/i.test(k[0]) && value !== "—" ? `<span class="status-badge status-${String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-")}">${esc(fieldLabel(String(value).toLowerCase()))}</span>` : esc(value)}</td>`; }).join("")}<td>${action ? action(x) : "—"}</td></tr>`).join("")}</tbody></table></div>`
       : '<div class="empty">No records found.</div>';
   const adminTable = (rows, keys, action, { label, note, filterName = "status", filters = [], pageMeta, pageSection = section } = {}) => `<section class="admin-table-panel"><header class="admin-table-heading"><div><span class="eyebrow">${esc(label || "Records")}</span><h2>${esc(label || "Records")}</h2><p>${esc(note || "Search, review, and manage platform records.")}</p></div><span class="admin-result-count" data-admin-count>${esc(rows?.length || 0)} records</span></header><div class="admin-table-tools"><label class="admin-search"><span>Search records</span><input type="search" data-admin-search placeholder="Search by name, title, email, or details"></label>${filters.length ? `<label class="admin-filter"><span>Filter by ${esc(filterName)}</span><select data-admin-filter-select><option value="ALL">All ${esc(filterName.toLowerCase())}</option>${filters.map((value) => `<option value="${esc(value)}">${esc(fieldLabel(value))}</option>`).join("")}</select></label>` : ""}</div>${adminTableRows(rows, keys, action)}${pageMeta && pageMeta.totalPages > 1 ? `<footer class="admin-pagination"><span>Page ${esc(pageMeta.page)} of ${esc(pageMeta.totalPages)} · ${esc(pageMeta.total)} total records</span><div>${pageMeta.hasPrev ? `<a class="button outline small" href="/pages/dashboard.html?section=${encodeURIComponent(pageSection)}&tablePage=${pageMeta.page - 1}">Previous</a>` : ""}${pageMeta.hasNext ? `<a class="button small" href="/pages/dashboard.html?section=${encodeURIComponent(pageSection)}&tablePage=${pageMeta.page + 1}">Next</a>` : ""}</div></footer>` : ""}</section>`;
   const adminTableRows = (rows, keys, action) => rows?.length ? rowsTable(rows, keys, action) : '<div class="empty">No records found.</div>';
@@ -331,12 +408,16 @@ async function dashboardView(section) {
           ? "/properties/seller/stats"
           : "/buyer/stats",
     );
+    const adminStatLinks = { totalUsers: "users", buyers: "users", sellers: "users", totalListings: "properties", pending: "approvals", totalInquiries: "inquiries", openReports: "reports" };
     html = `<div class="stats">${Object.entries(s)
       .filter(([, v]) => typeof v === "number")
       .slice(0, 12)
       .map(
-        ([k, v]) =>
-          `<div class="stat"><strong>${esc(v)}</strong><span>${esc(k.replace(/([A-Z])/g, " $1").replace(/[_-]/g, " ").replace(/^./, (letter) => letter.toUpperCase()))}</span></div>`,
+        ([k, v]) => {
+          const label = fieldLabel(k);
+          const href = role === "ADMIN" ? adminStatLinks[k] : null;
+          return href ? `<a class="stat stat-link" href="/pages/dashboard.html?section=${href}"><strong>${esc(v)}</strong><span>${esc(label)}</span><small>Open ${esc(label.toLowerCase())} →</small></a>` : `<div class="stat"><strong>${esc(v)}</strong><span>${esc(label)}</span></div>`;
+        },
       )
       .join("")}</div>`;
     if (role === "ADMIN") {
@@ -363,8 +444,10 @@ async function dashboardView(section) {
         ["Title", (x) => x.title],
         ["Seller", (x) => x.seller?.fullName || x.seller?.profile?.fullName || x.seller?.email],
         ["Location", (x) => [x.municipality, x.district].filter(Boolean).join(", ")],
+        ["Category", (x) => x.category?.name || x.category?.type],
         ["Price", (x) => money(x.priceNpr)],
         ["Status", (x) => x.status],
+        ["Featured", (x) => x.isFeatured ? "Yes" : "No"],
       ],
       (x) =>
         `<a class="button small" href="/pages/property.html?slug=${encodeURIComponent(x.slug || x.id)}">View listing</a> ${x.status === "APPROVED" ? `<button class="button outline small" data-do="feature" data-id="${esc(x.id)}" data-featured="${!!x.isFeatured}">${x.isFeatured ? "Remove featured" : "Feature listing"}</button>` : ""}`,
@@ -390,6 +473,7 @@ async function dashboardView(section) {
         ["Seller", (x) => x.seller?.profile?.fullName || x.seller?.email],
         ["Status", (x) => x.status],
         ["Message", (x) => x.message?.length > 100 ? `${x.message.slice(0, 100)}...` : x.message],
+        ["Received", (x) => x.createdAt ? new Date(x.createdAt).toLocaleDateString() : "—"],
       ],
       (x) =>
         x.conversation
@@ -427,6 +511,8 @@ async function dashboardView(section) {
         ["Property", (x) => x.title],
         ["Seller", (x) => x.seller?.fullName || x.seller?.profile?.fullName || x.seller?.email],
         ["Location", (x) => [x.municipality, x.district, x.province].filter(Boolean).join(", ")],
+        ["Photos", (x) => x.images?.length || 0],
+        ["Category", (x) => x.category?.name || x.category?.type],
         ["Price", (x) => money(x.priceNpr)],
         ["Submitted", (x) => x.createdAt ? new Date(x.createdAt).toLocaleDateString() : "—"],
       ],
@@ -444,7 +530,9 @@ async function dashboardView(section) {
         ["Email", (x) => x.email],
         ["Role", (x) => x.role],
         ["Listings", (x) => x._count?.properties || 0],
+        ["Buyer inquiries", (x) => x._count?.buyerInquiries || 0],
         ["Joined", (x) => x.createdAt ? new Date(x.createdAt).toLocaleDateString() : "—"],
+        ["Last sign-in", (x) => x.lastLoginAt ? new Date(x.lastLoginAt).toLocaleDateString() : "Never"],
         ["Account status", (x) => (x.isSuspended ? "Suspended" : x.isActive ? "Active" : "Inactive")],
       ],
       (x) =>
@@ -463,7 +551,7 @@ async function dashboardView(section) {
           ["Availability", (x) => (x.isActive ? "Active" : "Inactive")],
         ],
         (x) =>
-          `<button class="button small" data-do="edit-catalog" data-kind="${endpoint}" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-category-type="${esc(x.type || "HOUSE")}">Edit</button> <button class="button outline danger small" data-do="delete-catalog" data-kind="${endpoint}" data-id="${esc(x.id)}">Delete</button>`,
+          `<button class="button small" data-do="edit-catalog" data-kind="${endpoint}" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-description="${esc(x.description || "")}" data-icon="${esc(x.icon || "")}" data-sort-order="${esc(x.sortOrder ?? 0)}" data-active="${!!x.isActive}" data-category-type="${esc(x.type || "HOUSE")}">Edit</button> <button class="button outline danger small" data-do="delete-catalog" data-kind="${endpoint}" data-id="${esc(x.id)}">Delete</button>`,
         { label: section === "categories" ? "Property categories" : "Property amenities", note: "Search the catalog and edit or remove options. Referenced categories cannot be deleted.", filterName: "availability", filters: ["ACTIVE", "INACTIVE"] },
       );
   } else if (section === "reports") {
@@ -479,6 +567,7 @@ async function dashboardView(section) {
         ["Reason", (x) => fieldLabel(x.reason || "")],
         ["Status", (x) => x.status],
         ["Admin note", (x) => x.adminRemark || "—"],
+        ["Reviewed by", (x) => x.reviewedBy?.email || "—"],
         ["Reported", (x) => x.createdAt ? new Date(x.createdAt).toLocaleDateString() : "—"],
       ],
       (x) => `<button class="button small" data-do="review-report" data-id="${esc(x.id)}">Review report</button>`,
@@ -615,9 +704,10 @@ app.addEventListener("click", async (event) => {
         });
     } else if (act === "create-catalog" || act === "edit-catalog") {
       const kind = button.dataset.kind;
-      const form = await showDialog({ title: `${act === "create-catalog" ? "Add" : "Edit"} ${kind === "categories" ? "category" : "amenity"}`, fields: [{ name: "name", label: "Name", value: button.dataset.name || "", required: true }, ...(kind === "categories" ? [{ name: "type", label: "Property type", type: "select", required: true, value: button.dataset.categoryType || "HOUSE", options: ["HOUSE", "LAND", "APARTMENT", "COMMERCIAL"].map((value) => ({ value, label: value.charAt(0) + value.slice(1).toLowerCase() })) }] : [])], confirmText: act === "create-catalog" ? "Add item" : "Save changes" });
+      const activeValue = button.dataset.active === "false" ? "false" : "true";
+      const form = await showDialog({ title: `${act === "create-catalog" ? "Add" : "Edit"} ${kind === "categories" ? "category" : "amenity"}`, message: "These options are shown to sellers when they create a property listing.", fields: [{ name: "name", label: "Name", value: button.dataset.name || "", required: true }, { name: "description", label: "Description", type: "textarea", value: button.dataset.description || "", placeholder: "Add a short description" }, ...(kind === "categories" ? [{ name: "type", label: "Property type", type: "select", required: true, value: button.dataset.categoryType || "HOUSE", options: ["HOUSE", "LAND", "APARTMENT", "COMMERCIAL"].map((value) => ({ value, label: value.charAt(0) + value.slice(1).toLowerCase() })) }, { name: "icon", label: "Icon name", value: button.dataset.icon || "", placeholder: "Optional icon identifier" }, { name: "sortOrder", label: "Display order", type: "number", value: button.dataset.sortOrder || "0" }] : []), { name: "isActive", label: "Availability", type: "select", value: activeValue, options: [{ value: "true", label: "Active and available" }, { value: "false", label: "Inactive" }] }], confirmText: act === "create-catalog" ? "Add item" : "Save changes" });
       if (!form?.name?.trim()) return;
-      const body = { name: form.name.trim(), ...(kind === "categories" ? { type: form.type } : {}) };
+      const body = { name: form.name.trim(), description: form.description || "", isActive: form.isActive === "true", ...(kind === "categories" ? { type: form.type, icon: form.icon || "", sortOrder: Number(form.sortOrder || 0) } : {}) };
       await data(
         act === "create-catalog" ? `/admin/${kind}` : `/admin/${kind}/${id}`,
         {
@@ -787,6 +877,24 @@ app.addEventListener("input", (event) => {
 app.addEventListener("change", (event) => {
   if (event.target.matches("[data-admin-filter-select]")) filterAdminTable(event.target.closest(".admin-table-panel"));
 });
+app.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-admin-sort]");
+  if (!button) return;
+  const table = button.closest("table");
+  const body = table?.tBodies[0];
+  if (!body) return;
+  const column = Number(button.dataset.adminSort);
+  const direction = button.dataset.sortDirection === "asc" ? "desc" : "asc";
+  const rows = [...body.rows];
+  rows.sort((left, right) => {
+    const a = left.cells[column]?.textContent.trim() || "";
+    const b = right.cells[column]?.textContent.trim() || "";
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) * (direction === "asc" ? 1 : -1);
+  });
+  button.dataset.sortDirection = direction;
+  button.querySelector("span").textContent = direction === "asc" ? "↑" : "↓";
+  rows.forEach((row) => body.append(row));
+});
 async function editListingPage(id) {
   const result = await data("/properties/" + encodeURIComponent(id));
   const p = result.property || result;
@@ -806,6 +914,11 @@ async function header() {
   document.querySelector("#account").innerHTML = user
     ? `<a href="/pages/dashboard.html">${esc(user.role)} workspace</a><button class="button small" id="logout">Log out</button>`
     : '<a href="/pages/login.html">Log in</a><a class="button small" href="/pages/register.html">Create account</a>';
+  const footer = document.querySelector("body > footer");
+  if (footer) footer.innerHTML = `<div class="site-footer-main"><div class="footer-about"><a class="footer-brand" href="/" aria-label="Sridi home"><span class="brand-mark">S</span><span>Sridi</span></a><p>Explore homes, land, apartments, and commercial properties across Nepal.</p><span class="footer-demo-label">Academic demonstration platform</span></div><div class="footer-column"><h2>Explore</h2><a href="/pages/properties.html">All properties</a><a href="/pages/houses.html">Houses</a><a href="/pages/lands.html">Land</a><a href="/pages/search.html">Advanced search</a><a href="/pages/compare.html">Compare</a></div><div class="footer-column"><h2>Sridi</h2><a href="/pages/about.html">About</a><a href="/pages/faq.html">Frequently asked questions</a><a href="/pages/contact.html">Contact</a><a href="/pages/terms.html">Terms</a><a href="/pages/privacy-policy.html">Privacy</a></div><div class="footer-column"><h2>Your account</h2>${user ? `<a href="/pages/dashboard.html">Open your ${esc(user.role.toLowerCase())} workspace</a><button class="footer-logout" id="footer-logout">Log out</button>` : '<a href="/pages/login.html">Log in</a><a href="/pages/register.html?role=BUYER">Create a buyer account</a><a href="/pages/register.html?role=SELLER">Create a seller account</a>'}</div></div><div class="site-footer-bottom"><span>© ${new Date().getFullYear()} Sridi Real Estate · TU BCA academic project</span><span>Verify property ownership and legal details independently.</span></div>`;
+  document.querySelector("#footer-logout")?.addEventListener("click", async () => {
+    try { await data("/auth/logout", { method: "POST" }); } finally { navigate("#home"); }
+  });
   document.querySelector("#logout")?.addEventListener("click", async () => {
     try {
       await data("/auth/logout", { method: "POST" });
@@ -819,16 +932,26 @@ async function properties() {
   const params = new URLSearchParams(location.search);
   if (route === "houses") params.set("type", "HOUSE");
   if (route === "lands") params.set("type", "LAND");
-  params.set("limit", "48");
-  const [result, categories, locations] = await Promise.all([
-    data("/properties?" + params.toString()).catch(() => []),
+  params.set("limit", "24");
+  const [result, categories, locations, amenities] = await Promise.all([
+    data("/properties?" + params.toString(), { includeMeta: true }).catch(() => ({ data: [], meta: null })),
     data("/categories").catch(() => []),
     data("/properties/locations").catch(() => ({ provinces: [] })),
+    data("/amenities").catch(() => []),
   ]);
-  const rows = Array.isArray(result) ? result : result.items || [];
-  const selected = (key, value) =>
-    params.get(key) === value ? "selected" : "";
-  return `<section class="layout"><span class="eyebrow">Demonstration catalogue</span><h1>${route === "houses" ? "Houses" : route === "lands" ? "Land" : "All properties"}</h1><p class="muted">Search and filter approved, reserved and sold properties across Nepal.</p><form class="filters" id="filters"><input name="q" placeholder="Search title, place, or description" value="${esc(params.get("q") || "")}"><select name="type"><option value="">All types</option>${["HOUSE", "LAND", "APARTMENT", "COMMERCIAL"].map((x) => `<option ${selected("type", x)}>${x}</option>`).join("")}</select><select name="province"><option value="">All provinces</option>${(locations.provinces || []).map((x) => `<option ${selected("province", x)}>${esc(x)}</option>`).join("")}</select><input name="district" placeholder="District" value="${esc(params.get("district") || "")}"><input name="municipality" placeholder="Municipality" value="${esc(params.get("municipality") || "")}"><input name="minPrice" type="number" placeholder="Min price NPR" value="${esc(params.get("minPrice") || "")}"><input name="maxPrice" type="number" placeholder="Max price NPR" value="${esc(params.get("maxPrice") || "")}"><input name="minArea" type="number" placeholder="Min area sqft" value="${esc(params.get("minArea") || "")}"><input name="maxArea" type="number" placeholder="Max area sqft" value="${esc(params.get("maxArea") || "")}"><input name="bedrooms" type="number" placeholder="At least bedrooms" value="${esc(params.get("bedrooms") || "")}"><select name="status"><option value="">Any status</option>${["APPROVED", "RESERVED", "SOLD"].map((x) => `<option ${selected("status", x)}>${x}</option>`).join("")}</select><select name="sort"><option value="newest">Newest</option><option value="price_asc" ${selected("sort", "price_asc")}>Price low to high</option><option value="price_desc" ${selected("sort", "price_desc")}>Price high to low</option><option value="area_desc" ${selected("sort", "area_desc")}>Largest area</option><option value="popular" ${selected("sort", "popular")}>Most viewed</option></select><button class="button">Apply filters</button></form><div class="grid">${rows.length ? rows.map(propertyCard).join("") : '<div class="empty">No properties match these filters.</div>'}</div><div class="notice">Categories available: ${categories.map((c) => esc(c.name)).join(" · ")}</div></section>`;
+  const rows = result.data || [];
+  const selected = (key, value) => params.get(key) === String(value) ? "selected" : "";
+  const selectedMany = new Set(params.getAll("amenities"));
+  const provinceDistricts = locations.districtsByProvince || {};
+  const districtList = params.get("province")
+    ? (provinceDistricts[params.get("province")] || [])
+    : [...new Set(Object.values(provinceDistricts).flat())].sort((a, b) => a.localeCompare(b));
+  const option = (value, label, key) => `<option value="${esc(value)}" ${selected(key, value)}>${esc(label)}</option>`;
+  const title = route === "houses" ? "Houses" : route === "lands" ? "Land" : route === "search" ? "Search properties" : "Explore properties";
+  const filtersApplied = [...new Set([...params.keys()])].filter((key) => params.get(key) && !["page", "limit", "sort"].includes(key)).length;
+  const pageHref = (page) => { const next = new URLSearchParams(params); next.set("page", String(page)); return `?${next.toString()}`; };
+  const pagination = result.meta?.totalPages > 1 ? `<nav class="listing-pagination" aria-label="Property result pages"><span>Page ${esc(result.meta.page)} of ${esc(result.meta.totalPages)} · ${esc(result.meta.total)} listings</span><div>${result.meta.hasPrev ? `<a class="button outline small" href="${pageHref(result.meta.page - 1)}">Previous</a>` : ""}${result.meta.hasNext ? `<a class="button small" href="${pageHref(result.meta.page + 1)}">Next</a>` : ""}</div></nav>` : "";
+  return `<section class="catalogue-page"><div class="catalogue-heading"><div><span class="eyebrow">Property catalogue</span><h1>${title}</h1><p>Search houses, land, apartments, and commercial listings across Nepal.</p></div><span class="catalogue-result-total">${esc(result.meta?.total ?? rows.length)} listings</span></div><form class="property-search-form" id="filters"><div class="search-primary"><label for="catalogue-q">Search by location or keyword</label><div class="search-primary-row"><input id="catalogue-q" name="q" type="search" value="${esc(params.get("q") || "")}" placeholder="Try Kathmandu, Pokhara, house, or neighborhood"><button class="button" type="submit">Search</button></div></div><div class="filter-summary"><strong>${filtersApplied ? `${filtersApplied} filter${filtersApplied === 1 ? "" : "s"} applied` : "Refine your results"}</strong><a href="/pages/${route === "search" ? "search" : route === "houses" ? "houses" : route === "lands" ? "lands" : "properties"}.html">Clear all filters</a></div><div class="search-filter-grid"><div class="field"><label for="filter-type">Property type</label><select id="filter-type" name="type"><option value="">Any type</option>${["HOUSE", "LAND", "APARTMENT", "COMMERCIAL"].map((value) => option(value, fieldLabel(value), "type")).join("")}</select></div><div class="field"><label for="filter-category">Category</label><select id="filter-category" name="category"><option value="">All categories</option>${categories.map((category) => option(category.slug, category.name, "category")).join("")}</select></div><div class="field"><label for="filter-province">Province</label><select id="filter-province" name="province"><option value="">All provinces</option>${(locations.provinces || []).map((province) => option(province, province, "province")).join("")}</select></div><div class="field"><label for="filter-district">District</label><select id="filter-district" name="district"><option value="">All districts</option>${districtList.map((district) => option(district, district, "district")).join("")}</select></div><div class="field"><label for="filter-municipality">Municipality or city</label><input id="filter-municipality" name="municipality" list="municipality-options" value="${esc(params.get("municipality") || "")}" placeholder="Any municipality"><datalist id="municipality-options">${(locations.municipalities || []).map((municipality) => `<option value="${esc(municipality)}">`).join("")}</datalist></div><div class="field"><label for="filter-status">Availability</label><select id="filter-status" name="status"><option value="">Any status</option>${["APPROVED", "RESERVED", "SOLD"].map((value) => option(value, fieldLabel(value), "status")).join("")}</select></div><div class="field"><label for="filter-min-price">Minimum price (NPR)</label><input id="filter-min-price" name="minPrice" type="number" min="0" step="100000" value="${esc(params.get("minPrice") || "")}" placeholder="No minimum"></div><div class="field"><label for="filter-max-price">Maximum price (NPR)</label><input id="filter-max-price" name="maxPrice" type="number" min="0" step="100000" value="${esc(params.get("maxPrice") || "")}" placeholder="No maximum"></div></div><details class="advanced-filter-panel" ${route === "search" || filtersApplied ? "open" : ""}><summary>More filters <span>Bedrooms, bathrooms, land features, amenities, and listing date</span></summary><div class="search-filter-grid"><div class="field"><label for="filter-min-area">Minimum area (sq. ft.)</label><input id="filter-min-area" name="minArea" type="number" min="0" step="any" value="${esc(params.get("minArea") || "")}" placeholder="No minimum"></div><div class="field"><label for="filter-max-area">Maximum area (sq. ft.)</label><input id="filter-max-area" name="maxArea" type="number" min="0" step="any" value="${esc(params.get("maxArea") || "")}" placeholder="No maximum"></div><div class="field"><label for="filter-bedrooms">Bedrooms</label><input id="filter-bedrooms" name="bedrooms" type="number" min="0" max="50" value="${esc(params.get("bedrooms") || "")}" placeholder="Any"></div><div class="field"><label for="filter-bathrooms">Bathrooms</label><input id="filter-bathrooms" name="bathrooms" type="number" min="0" max="50" value="${esc(params.get("bathrooms") || "")}" placeholder="Any"></div><div class="field"><label for="filter-parking">Parking</label><select id="filter-parking" name="parking"><option value="">Any</option>${option("true", "Parking available", "parking")}${option("false", "No parking", "parking")}</select></div><div class="field"><label for="filter-road-access">Road access</label><select id="filter-road-access" name="roadAccess"><option value="">Any</option>${option("true", "Available", "roadAccess")}${option("false", "Not available", "roadAccess")}</select></div><div class="field"><label for="filter-furnishing">Furnishing</label><select id="filter-furnishing" name="furnishing"><option value="">Any</option>${["UNFURNISHED", "SEMI_FURNISHED", "FURNISHED"].map((value) => option(value, fieldLabel(value), "furnishing")).join("")}</select></div><div class="field"><label for="filter-land-use">Land use</label><select id="filter-land-use" name="landUse"><option value="">Any use</option>${["RESIDENTIAL", "COMMERCIAL", "AGRICULTURAL", "MIXED_USE", "INDUSTRIAL"].map((value) => option(value, fieldLabel(value), "landUse")).join("")}</select></div><div class="field"><label for="filter-road-type">Road type</label><select id="filter-road-type" name="roadType"><option value="">Any road</option>${["BLACKTOP", "GRAVEL", "EARTH", "CONCRETE"].map((value) => option(value, fieldLabel(value), "roadType")).join("")}</select></div><div class="field"><label for="filter-listed-after">Listed after</label><input id="filter-listed-after" name="listedAfter" type="date" value="${esc(params.get("listedAfter") || "")}"></div><div class="field"><label for="filter-featured">Featured listings</label><select id="filter-featured" name="featured"><option value="">All listings</option>${option("true", "Featured only", "featured")}</select></div><div class="field field-wide"><label for="filter-amenities">Required amenities</label><select id="filter-amenities" name="amenities" multiple size="5">${amenities.map((amenity) => `<option value="${esc(amenity.slug)}" ${selectedMany.has(amenity.slug) ? "selected" : ""}>${esc(amenity.name)}</option>`).join("")}</select><small class="field-help">Hold Ctrl (Windows) or Command (Mac) to select more than one. Every selected amenity must be present.</small></div></div></details><div class="filter-form-footer"><label for="filter-sort">Sort results</label><select id="filter-sort" name="sort"><option value="newest" ${selected("sort", "newest")}>Newest first</option><option value="oldest" ${selected("sort", "oldest")}>Oldest first</option><option value="price_asc" ${selected("sort", "price_asc")}>Price: low to high</option><option value="price_desc" ${selected("sort", "price_desc")}>Price: high to low</option><option value="area_asc" ${selected("sort", "area_asc")}>Area: smallest first</option><option value="area_desc" ${selected("sort", "area_desc")}>Area: largest first</option><option value="popular" ${selected("sort", "popular")}>Most viewed</option></select><button class="button" type="submit">Apply filters</button></div></form><div class="catalogue-results-head"><div><span class="eyebrow">Matching listings</span><h2>${esc(result.meta?.total ?? rows.length)} properties found</h2></div><span>Page ${esc(result.meta?.page || 1)} of ${esc(result.meta?.totalPages || 1)}</span></div><div class="grid property-results-grid">${rows.length ? rows.map(propertyCard).join("") : '<div class="empty">No properties match these filters. Try widening your price, area, or location range.</div>'}</div>${pagination}<div class="catalogue-note"><strong>Before you decide:</strong> Listing review checks platform content only and does not verify ownership, boundaries, legal status, or property condition. Confirm these details independently.</div></section>`;
 }
 render();
 
