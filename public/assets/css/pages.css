@@ -336,6 +336,7 @@ body:has(#app[data-page="dashboard"]) > footer { display: none; }
 .property-contact-actions .button { width: 100%; }
 .text-button { padding: 7px; border: 0; background: transparent; color: #8d4040; font-size: 11px; font-weight: 700; cursor: pointer; }
 .seller-contact { display: flex; align-items: center; gap: 10px; padding-top: 15px; border-top: 1px solid #edf0ed; }
+.seller-info-heading { margin: 16px 0 0; color: var(--green); font-size: 13px; }
 .seller-avatar { display: grid; width: 37px; height: 37px; flex: 0 0 37px; place-items: center; border-radius: 50%; background: #e8f0e9; color: var(--green); font-weight: 800; }
 .seller-contact strong, .seller-contact small { display: block; }
 .seller-contact strong { color: #30473a; font-size: 12px; }
