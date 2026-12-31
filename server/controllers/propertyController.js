@@ -84,9 +84,9 @@ exports.getPropertyBySlugOrId = (0, errors_1.asyncHandler)(async (req, res) => {
         property.viewCount += 1;
     }
     const buyerInquiry = req.user?.role === 'BUYER'
-        ? await prisma_1.prisma.inquiry.findUnique({ where: { propertyId_buyerId: { propertyId: property.id, buyerId: req.user.id } }, select: { status: true, adminRemark: true } })
+        ? await prisma_1.prisma.inquiry.findUnique({ where: { propertyId_buyerId: { propertyId: property.id, buyerId: req.user.id } }, select: { status: true, adminRemark: true, reviewedAt: true } })
         : null;
-    const contactUnlocked = isPrivileged || ['OPEN', 'RESPONDED', 'CLOSED'].includes(buyerInquiry?.status);
+    const contactUnlocked = isPrivileged || (Boolean(buyerInquiry?.reviewedAt) && ['OPEN', 'RESPONDED', 'CLOSED'].includes(buyerInquiry?.status));
     const formattedProperty = (0, propertyService_1.formatProperty)(property, contactUnlocked);
     const related = await prisma_1.prisma.property.findMany({
         where: {
@@ -102,7 +102,8 @@ exports.getPropertyBySlugOrId = (0, errors_1.asyncHandler)(async (req, res) => {
     return (0, response_1.sendSuccess)(res, {
         property: formattedProperty,
         related: related.map((row) => (0, propertyService_1.formatProperty)(row)),
-        inquiryStatus: buyerInquiry?.status || null,
+        inquiryStatus: buyerInquiry && !buyerInquiry.reviewedAt && ['OPEN', 'RESPONDED', 'CLOSED'].includes(buyerInquiry.status) ? 'PENDING_REVIEW' : (buyerInquiry?.status || null),
+        sellerContactUnlocked: contactUnlocked,
         inquiryAdminRemark: buyerInquiry?.status === 'REJECTED' ? buyerInquiry.adminRemark : null,
         isOwnListing: req.user?.id === property.sellerId,
         isAdminView: req.user?.role === 'ADMIN',

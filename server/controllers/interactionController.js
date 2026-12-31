@@ -36,7 +36,7 @@ const conversationInclude = {
 exports.getFavorites = (0, errors_1.asyncHandler)(async (req, res) => {
     const [rows, approvedInquiries] = await Promise.all([
         prisma_1.prisma.favorite.findMany({ where: { userId: req.user.id, property: { deletedAt: null } }, include: { property: { include: propertyService_1.propertyInclude } }, orderBy: { createdAt: 'desc' } }),
-        prisma_1.prisma.inquiry.findMany({ where: { buyerId: req.user.id, status: { in: ['OPEN', 'RESPONDED', 'CLOSED'] } }, select: { propertyId: true } }),
+        prisma_1.prisma.inquiry.findMany({ where: { buyerId: req.user.id, reviewedAt: { not: null }, status: { in: ['OPEN', 'RESPONDED', 'CLOSED'] } }, select: { propertyId: true } }),
     ]);
     const contactUnlocked = new Set(approvedInquiries.map((inquiry) => inquiry.propertyId));
     return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row.property, contactUnlocked.has(row.propertyId))));

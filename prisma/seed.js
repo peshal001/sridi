@@ -336,24 +336,12 @@ async function main() {
         const propertyId = propertyMap[inquirySlug];
         const existingInquiry = await prisma.inquiry.findFirst({ where: { propertyId, buyerId } });
         if (!existingInquiry) {
-            const inquiry = await prisma.inquiry.create({
+            await prisma.inquiry.create({
                 data: {
                     propertyId, buyerId, sellerId,
                     message: 'Hello, is the Jhamsikhel house still available? Could we schedule a site visit this weekend?',
-                    status: 'RESPONDED',
+                    status: 'PENDING_REVIEW',
                 },
-            });
-            const conversation = await prisma.conversation.create({
-                data: { inquiryId: inquiry.id, propertyId, buyerId, sellerId },
-            });
-            await prisma.message.createMany({
-                data: [
-                    { conversationId: conversation.id, senderId: buyerId, body: inquiry.message, isRead: true },
-                    { conversationId: conversation.id, senderId: sellerId, body: 'Yes, it is available. Saturday morning at 10 AM works well for a visit.', isRead: false },
-                ],
-            });
-            await prisma.notification.create({
-                data: { userId: buyerId, type: 'NEW_MESSAGE', title: 'Seller replied to your inquiry', body: 'Ramesh Shrestha replied about Jhamsikhel house', link: `/dashboard/buyer/messages?conversation=${conversation.id}` },
             });
         }
         else {
