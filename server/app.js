@@ -42,7 +42,9 @@ function createApp() {
             req.body = sanitize(req.body);
         next();
     });
-    app.use(security_1.apiRateLimiter);
+    // Keep static pages and assets out of the API quota. The browser loads
+    // these files on every visit; only versioned API calls should be counted.
+    app.use('/api/v1', security_1.apiRateLimiter);
     app.use(express_1.default.static(path_1.default.resolve(__dirname, '../public')));
     app.use('/uploads', express_1.default.static(upload_1.UPLOAD_DIR, { maxAge: '7d' }));
     app.use('/api/v1', routes_1.default);

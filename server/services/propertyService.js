@@ -187,7 +187,7 @@ function buildPropertyWhere(query) {
     if (query.roadAccess !== undefined)
         and.push({ roadAccess: query.roadAccess === 'true' });
     if (query.listedAfter) {
-        // Nepal Standard Time is UTC+05:45 â€” start from local midnight, not UTC midnight.
+        // Nepal Standard Time is UTC+05:45; start from local midnight, not UTC midnight.
         and.push({ publishedAt: { gte: new Date(`${query.listedAfter}T00:00:00+05:45`) } });
     }
     if (query.featured === 'true')

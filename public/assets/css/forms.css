@@ -19,3 +19,27 @@
 .form-card h1 { margin-bottom: 6px; font-size: 31px; }
 .form-card form { margin-top: 22px; }
 .form-card .button { width: 100%; }
+.field input, .field select, .field textarea, .filters input, .filters select { min-height: 43px; border-radius: 7px; transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease; }
+.field input:focus, .field select:focus, .field textarea:focus, .filters input:focus, .filters select:focus { border-color: #5b9274; outline: 0; box-shadow: 0 0 0 3px #164b3a18; }
+.field input::placeholder, .field textarea::placeholder, .filters input::placeholder { color: #9aa59e; }
+.field input:disabled, .field select:disabled, .field textarea:disabled { background: #f2f4f2; color: #6f7b73; cursor: not-allowed; }
+.field input[type="file"] { min-height: auto; padding: 9px; background: #fafbfa; }
+.field input[type="checkbox"] { width: 17px; min-height: 17px; accent-color: var(--green); }
+.field-wide { grid-column: 1 / -1; }
+.dashboard-form { max-width: 1000px; margin: 0 0 18px; padding: 0; overflow: hidden; }
+.form-section { padding: 22px 24px; border-bottom: 1px solid #edf0ed; }
+.form-section:last-child { border-bottom: 0; }
+.form-section h2 { margin: 0 0 6px; font-size: 20px; }
+.form-section > p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.form-section .fields { gap: 0 18px; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 17px 24px; border-top: 1px solid #edf0ed; background: #fafbfa; }
+.check-row { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
+.check-row label { display: inline-flex; align-items: center; gap: 8px; color: #46574d; font-size: 13px; }
+.field-help { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.form-card .field { margin-bottom: 16px; }
+.form-card .error { min-height: 18px; }
+.error:empty { display: none; }
+.field input:invalid:not(:placeholder-shown), .field textarea:invalid:not(:placeholder-shown) { border-color: #c97b7b; }
+.dialog-fields .field:last-child { margin-bottom: 0; }
+.dialog-fields textarea { min-height: 110px; }
+.filters input, .filters select { min-height: 42px; }

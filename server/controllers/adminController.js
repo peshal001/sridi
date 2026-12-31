@@ -36,13 +36,21 @@ exports.getDashboardStats = (0, errors_1.asyncHandler)(async (_req, res) => {
         recentLogs,
     });
 });
-exports.getPendingQueue = (0, errors_1.asyncHandler)(async (_req, res) => {
-    const rows = await prisma_1.prisma.property.findMany({
-        where: { status: 'PENDING', deletedAt: null },
-        include: propertyService_1.propertyInclude,
-        orderBy: { createdAt: 'asc' },
-    });
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty));
+exports.getPendingQueue = (0, errors_1.asyncHandler)(async (req, res) => {
+    const page = Math.max(1, Number(req.query.page ?? 1));
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 25)));
+    const where = { status: 'PENDING', deletedAt: null };
+    const [total, rows] = await Promise.all([
+        prisma_1.prisma.property.count({ where }),
+        prisma_1.prisma.property.findMany({
+            where,
+            include: propertyService_1.propertyInclude,
+            orderBy: { createdAt: 'asc' },
+            skip: (page - 1) * limit,
+            take: limit,
+        }),
+    ]);
+    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
 });
 exports.getAllPropertiesAdmin = (0, errors_1.asyncHandler)(async (req, res) => {
     const page = Number(req.query.page ?? 1);
@@ -264,17 +272,26 @@ exports.deleteAmenity = (0, errors_1.asyncHandler)(async (req, res) => {
     return (0, response_1.sendSuccess)(res, null, 'Amenity deleted');
 });
 exports.getReports = (0, errors_1.asyncHandler)(async (req, res) => {
-    const rows = await prisma_1.prisma.propertyReport.findMany({
-        where: { status: typeof req.query.status === 'string' && req.query.status !== 'ALL' ? req.query.status : undefined },
+    const page = Math.max(1, Number(req.query.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25)));
+    const reportStatuses = ['PENDING', 'REVIEWED', 'DISMISSED', 'ACTION_TAKEN'];
+    const requestedStatus = typeof req.query.status === 'string' ? req.query.status : 'ALL';
+    const where = { status: reportStatuses.includes(requestedStatus) ? requestedStatus : undefined };
+    const [total, rows] = await Promise.all([
+      prisma_1.prisma.propertyReport.count({ where }),
+      prisma_1.prisma.propertyReport.findMany({
+        where,
         include: {
             property: { select: { id: true, title: true, slug: true, status: true } },
             reporter: { select: { id: true, email: true, profile: { select: { fullName: true } } } },
             reviewedBy: { select: { email: true } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 100,
-    });
-    return (0, response_1.sendSuccess)(res, rows);
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+    return (0, response_1.sendSuccess)(res, rows, undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
 });
 exports.reviewReport = (0, errors_1.asyncHandler)(async (req, res) => {
     const report = await prisma_1.prisma.propertyReport.findUnique({
@@ -352,16 +369,26 @@ exports.updateSettings = (0, errors_1.asyncHandler)(async (req, res) => {
     await (0, auditService_1.logAdminAction)({ adminId: req.user.id, action: 'UPDATE_SETTINGS', entityType: 'PlatformSetting', metadata: { keys: entries.map(([k]) => k) } });
     return (0, response_1.sendSuccess)(res, Object.fromEntries(entries), 'Settings saved');
 });
-exports.getAllInquiries = (0, errors_1.asyncHandler)(async (_req, res) => {
-    const rows = await prisma_1.prisma.inquiry.findMany({
+exports.getAllInquiries = (0, errors_1.asyncHandler)(async (req, res) => {
+    const page = Math.max(1, Number(req.query.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25)));
+    const inquiryStatuses = ['OPEN', 'RESPONDED', 'CLOSED'];
+    const requestedStatus = typeof req.query.status === 'string' ? req.query.status : 'ALL';
+    const where = { status: inquiryStatuses.includes(requestedStatus) ? requestedStatus : undefined };
+    const [total, rows] = await Promise.all([
+      prisma_1.prisma.inquiry.count({ where }),
+      prisma_1.prisma.inquiry.findMany({
+        where,
         include: {
             property: { select: { id: true, title: true, slug: true } },
             buyer: { select: { id: true, email: true, profile: { select: { fullName: true } } } },
             seller: { select: { id: true, email: true, profile: { select: { fullName: true } } } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 100,
-    });
-    return (0, response_1.sendSuccess)(res, rows);
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+    return (0, response_1.sendSuccess)(res, rows, undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
 });
 

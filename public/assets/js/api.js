@@ -25,11 +25,14 @@
   };
 
   async function data(path, options = {}) {
+    const includeMeta = Boolean(options.includeMeta);
+    const requestOptions = { ...options };
+    delete requestOptions.includeMeta;
     const headers =
-      options.body instanceof FormData
-        ? { ...(options.headers || {}) }
-        : { "Content-Type": "application/json", ...(options.headers || {}) };
-    const request = { credentials: "include", ...options, headers };
+      requestOptions.body instanceof FormData
+        ? { ...(requestOptions.headers || {}) }
+        : { "Content-Type": "application/json", ...(requestOptions.headers || {}) };
+    const request = { credentials: "include", ...requestOptions, headers };
     let response = await fetch(API + path, request);
 
     if (
@@ -50,15 +53,33 @@
       .json()
       .catch(() => ({ message: "The server returned an unreadable response." }));
     if (!response.ok) throw new Error(body.message || "The request failed.");
-    return body.data;
+    return includeMeta ? { data: body.data, meta: body.meta || null } : body.data;
   }
 
-  function toast(message) {
+  function toast(message, type = "info") {
+    let region = document.querySelector("#toast-region");
+    if (!region) {
+      region = document.createElement("div");
+      region.id = "toast-region";
+      region.className = "toast-region";
+      region.setAttribute("aria-live", "polite");
+      region.setAttribute("aria-relevant", "additions text");
+      document.body.append(region);
+    }
     const element = document.createElement("div");
-    element.className = "toast";
-    element.textContent = message;
-    document.body.append(element);
-    setTimeout(() => element.remove(), 3200);
+    element.className = `toast toast-${type}`;
+    element.setAttribute("role", type === "error" ? "alert" : "status");
+    const text = document.createElement("span");
+    text.textContent = String(message || "Something went wrong. Please try again.");
+    const close = document.createElement("button");
+    close.className = "toast-close";
+    close.type = "button";
+    close.setAttribute("aria-label", "Dismiss message");
+    close.textContent = "×";
+    close.addEventListener("click", () => { clearTimeout(timer); element.remove(); });
+    element.append(text, close);
+    region.append(element);
+    const timer = setTimeout(() => element.remove(), type === "error" ? 6500 : 4200);
   }
 
   window.Sridi = { API, data, esc, img, money, toast };
