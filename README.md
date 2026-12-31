@@ -36,17 +36,19 @@ After seeding:
 
 ## Project layout
 
-- `public/` — separate HTML pages, shared JavaScript, CSS files, and images.
-- `public/css/` — base, layout, components, page-specific, forms, and responsive styles.
-- `public/js/api.js` — browser API and formatting helpers.
-- `public/js/app.js` — page rendering and browser interactions.
+- `public/index.html` — home page and default website entry point.
+- `public/pages/` — the other standalone HTML pages.
+- `public/assets/css/` — base, layout, components, page-specific, forms, and responsive styles.
+- `public/assets/js/api.js` — browser API and formatting helpers.
+- `public/assets/js/app.js` — page rendering and browser interactions.
+- `public/assets/images/` — home and property pictures.
 - `server/` — JavaScript API routes, controllers, business rules, and socket events.
 - `prisma/schema.prisma` — database client generation schema.
 - `database.sql` — standalone MySQL database and table creation script.
 - `prisma/seed.js` — demo account and listing seed.
 - `uploads/` — listing and profile images.
 
-The public HTML pages are `index.html`, `properties.html`, `property.html`, `about.html`, `faq.html`, `contact.html`, `terms.html`, `privacy-policy.html`, `login.html`, `register.html`, `forgot-password.html`, `reset-password.html`, `dashboard.html`, and `compare.html`. The `search.html`, `houses.html`, and `lands.html` pages are focused catalogue views.
+The public pages are `index.html` plus `pages/properties.html`, `pages/property.html`, `pages/about.html`, `pages/faq.html`, `pages/contact.html`, `pages/terms.html`, `pages/privacy-policy.html`, `pages/login.html`, `pages/register.html`, `pages/forgot-password.html`, `pages/reset-password.html`, `pages/dashboard.html`, and `pages/compare.html`. The `pages/search.html`, `pages/houses.html`, and `pages/lands.html` pages are focused catalogue views.
 
 ## Main features
 

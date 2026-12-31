@@ -18,7 +18,7 @@
   const img = (property) => {
     const image =
       property?.images?.find((item) => item.isPrimary) || property?.images?.[0];
-    if (!image?.url) return "images/property-1.jpg";
+  if (!image?.url) return "/assets/images/property-1.jpg";
     return image.url.startsWith("http")
       ? image.url
       : API.replace("/api/v1", "") + image.url;

@@ -122,7 +122,7 @@ async function requestPasswordReset(email) {
             expiresAt: new Date(Date.now() + 30 * 60 * 1000),
         },
     });
-    const resetUrl = `${env_1.env.CLIENT_URL}/reset-password.html?token=${token}`;
+    const resetUrl = `${env_1.env.CLIENT_URL}/pages/reset-password.html?token=${token}`;
     const delivered = await (0, emailService_1.sendEmail)(email, 'Reset your Sridi password', (0, emailService_1.passwordResetEmail)(resetUrl));
     return { delivered, ...(env_1.env.NODE_ENV !== 'production' ? { devResetUrl: resetUrl } : {}) };
 }
@@ -157,5 +157,6 @@ async function changePassword(userId, currentPassword, newPassword) {
 function generateResetTokenFallback() {
     return crypto_1.default.randomBytes(24).toString('hex');
 }
+
 
 

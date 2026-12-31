@@ -2,7 +2,7 @@
 const { API, data, esc, img, money, toast } = window.Sridi;
 const app = document.querySelector("#app");
 const propertyCard = (p) =>
-  `<article class="card"><a href="property.html?slug=${encodeURIComponent(p.slug || p.id)}"><img src="${esc(img(p))}" alt="${esc(p.title)}"></a><div class="card-body"><span class="pill">${esc(p.category?.name || p.category?.type || "Property")}</span><h3><a href="property.html?slug=${encodeURIComponent(p.slug || p.id)}">${esc(p.title)}</a></h3><p class="muted">${esc([p.municipality, p.district].filter(Boolean).join(", "))}</p><div class="price">${money(p.priceNpr)}</div></div></article>`;
+  `<article class="card"><a href="/pages/property.html?slug=${encodeURIComponent(p.slug || p.id)}"><img src="${esc(img(p))}" alt="${esc(p.title)}"></a><div class="card-body"><span class="pill">${esc(p.category?.name || p.category?.type || "Property")}</span><h3><a href="/pages/property.html?slug=${encodeURIComponent(p.slug || p.id)}">${esc(p.title)}</a></h3><p class="muted">${esc([p.municipality, p.district].filter(Boolean).join(", "))}</p><div class="price">${money(p.priceNpr)}</div></div></article>`;
 function navigate(hash) {
   const value = hash.replace(/^#/, "");
   const [pathPart, queryPart = ""] = value.split("?");
@@ -25,7 +25,8 @@ function navigate(hash) {
   ]);
   if (!knownPages.has(page)) page = "index";
   const query = params.toString();
-  window.location.href = `${page}.html${query ? `?${query}` : ""}`;
+  const pagePath = page === "index" ? "/" : `/pages/${page}.html`;
+  window.location.href = `${pagePath}${query ? `?${query}` : ""}`;
 }
 async function home() {
   const [featured, recent] = await Promise.all([
@@ -731,10 +732,10 @@ async function header() {
     user = response.user || response;
   } catch {}
   document.querySelector("#main-nav").innerHTML =
-    '<a href="properties.html">Properties</a><a href="search.html">Advanced search</a><a href="about.html">About</a><a href="faq.html">FAQ</a><a href="compare.html">Compare</a>';
+    '<a href="/pages/properties.html">Properties</a><a href="/pages/search.html">Advanced search</a><a href="/pages/about.html">About</a><a href="/pages/faq.html">FAQ</a><a href="/pages/compare.html">Compare</a>';
   document.querySelector("#account").innerHTML = user
-    ? `<a href="dashboard.html">${esc(user.role)} workspace</a><button class="button small" id="logout">Log out</button>`
-    : '<a href="login.html">Log in</a><a class="button small" href="register.html">Create account</a>';
+    ? `<a href="/pages/dashboard.html">${esc(user.role)} workspace</a><button class="button small" id="logout">Log out</button>`
+    : '<a href="/pages/login.html">Log in</a><a class="button small" href="/pages/register.html">Create account</a>';
   document.querySelector("#logout")?.addEventListener("click", async () => {
     try {
       await data("/auth/logout", { method: "POST" });
