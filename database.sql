@@ -230,12 +230,15 @@ CREATE TABLE `Inquiry` (
     `buyerId` VARCHAR(191) NOT NULL,
     `sellerId` VARCHAR(191) NOT NULL,
     `message` TEXT NOT NULL,
-    `status` ENUM('OPEN', 'RESPONDED', 'CLOSED') NOT NULL DEFAULT 'OPEN',
+    `status` ENUM('PENDING_REVIEW', 'OPEN', 'RESPONDED', 'CLOSED', 'REJECTED') NOT NULL DEFAULT 'PENDING_REVIEW',
+    `adminRemark` TEXT NULL,
+    `reviewedAt` DATETIME(3) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
     INDEX `Inquiry_buyerId_createdAt_idx`(`buyerId`, `createdAt`),
     INDEX `Inquiry_sellerId_status_idx`(`sellerId`, `status`),
+    INDEX `Inquiry_status_createdAt_idx`(`status`, `createdAt`),
     INDEX `Inquiry_propertyId_idx`(`propertyId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

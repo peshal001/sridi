@@ -40,7 +40,7 @@ exports.propertyInclude = {
     },
     _count: { select: { favorites: true, inquiries: true, reports: true } },
 };
-function formatProperty(p) {
+function formatProperty(p, includeSellerContact = false) {
     return {
         id: p.id,
         slug: p.slug,
@@ -60,8 +60,8 @@ function formatProperty(p) {
         roadAccess: p.roadAccess,
         roadWidth: p.roadWidth ? Number(p.roadWidth) : null,
         sellerContactName: p.sellerContactName ?? p.seller.profile?.fullName ?? null,
-        sellerContactPhone: p.sellerContactPhone,
-        sellerContactEmail: p.sellerContactEmail,
+        sellerContactPhone: includeSellerContact ? p.sellerContactPhone : null,
+        sellerContactEmail: includeSellerContact ? p.sellerContactEmail : null,
         status: p.status,
         isFeatured: p.isFeatured,
         adminRemarks: p.adminRemarks,

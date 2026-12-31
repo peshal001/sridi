@@ -25,7 +25,7 @@ exports.listPublicProperties = (0, errors_1.asyncHandler)(async (req, res) => {
             take: limit,
         }),
     ]);
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row)), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
 });
 exports.getFeaturedProperties = (0, errors_1.asyncHandler)(async (_req, res) => {
     const rows = await prisma_1.prisma.property.findMany({
@@ -34,7 +34,7 @@ exports.getFeaturedProperties = (0, errors_1.asyncHandler)(async (_req, res) => 
         orderBy: { publishedAt: 'desc' },
         take: 6,
     });
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row)));
 });
 exports.getRecentProperties = (0, errors_1.asyncHandler)(async (_req, res) => {
     const rows = await prisma_1.prisma.property.findMany({
@@ -43,7 +43,7 @@ exports.getRecentProperties = (0, errors_1.asyncHandler)(async (_req, res) => {
         orderBy: { publishedAt: 'desc' },
         take: 6,
     });
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row)));
 });
 /** Public helper for cascading filters: provinces, districts map and matching municipality suggestions. */
 exports.getPublicLocations = (0, errors_1.asyncHandler)(async (req, res) => {
@@ -83,6 +83,11 @@ exports.getPropertyBySlugOrId = (0, errors_1.asyncHandler)(async (req, res) => {
         await prisma_1.prisma.property.update({ where: { id: property.id }, data: { viewCount: { increment: 1 } } });
         property.viewCount += 1;
     }
+    const buyerInquiry = req.user?.role === 'BUYER'
+        ? await prisma_1.prisma.inquiry.findUnique({ where: { propertyId_buyerId: { propertyId: property.id, buyerId: req.user.id } }, select: { status: true, adminRemark: true } })
+        : null;
+    const contactUnlocked = isPrivileged || ['OPEN', 'RESPONDED', 'CLOSED'].includes(buyerInquiry?.status);
+    const formattedProperty = (0, propertyService_1.formatProperty)(property, contactUnlocked);
     const related = await prisma_1.prisma.property.findMany({
         where: {
             id: { not: property.id },
@@ -95,8 +100,12 @@ exports.getPropertyBySlugOrId = (0, errors_1.asyncHandler)(async (req, res) => {
         take: 3,
     });
     return (0, response_1.sendSuccess)(res, {
-        property: (0, propertyService_1.formatProperty)(property),
-        related: related.map(propertyService_1.formatProperty),
+        property: formattedProperty,
+        related: related.map((row) => (0, propertyService_1.formatProperty)(row)),
+        inquiryStatus: buyerInquiry?.status || null,
+        inquiryAdminRemark: buyerInquiry?.status === 'REJECTED' ? buyerInquiry.adminRemark : null,
+        isOwnListing: req.user?.id === property.sellerId,
+        isAdminView: req.user?.role === 'ADMIN',
         isFavorite: req.user
             ? Boolean(await prisma_1.prisma.favorite.findUnique({ where: { userId_propertyId: { userId: req.user.id, propertyId: property.id } } }))
             : false,
@@ -108,13 +117,13 @@ exports.getMyProperties = (0, errors_1.asyncHandler)(async (req, res) => {
         include: propertyService_1.propertyInclude,
         orderBy: { createdAt: 'desc' },
     });
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row, true)));
 });
 exports.createProperty = (0, errors_1.asyncHandler)(async (req, res) => {
     try {
         const files = req.files ?? [];
         const property = await (0, propertyService_1.createPropertyRecord)(req.user.id, req.body, files, 'DRAFT');
-        return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(property), 'Property draft created', 201);
+        return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(property, true), 'Property draft created', 201);
     }
     catch (error) {
         (0, upload_1.removeUploadedFiles)(req.files);
@@ -205,7 +214,7 @@ exports.updateProperty = (0, errors_1.asyncHandler)(async (req, res) => {
             await prisma_1.prisma.propertyImage.update({ where: { id: updated.images[0].id }, data: { isPrimary: true } });
             updated.images[0].isPrimary = true;
         }
-        return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated), 'Property updated');
+        return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated, true), 'Property updated');
     }
     catch (error) {
         (0, upload_1.removeUploadedFiles)(files);
@@ -278,7 +287,7 @@ exports.reorderImages = (0, errors_1.asyncHandler)(async (req, res) => {
         data: { sortOrder: index, isPrimary: index === 0 },
     })));
     const updated = await prisma_1.prisma.property.findUniqueOrThrow({ where: { id: existing.id }, include: propertyService_1.propertyInclude });
-    return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated), 'Image order updated');
+    return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated, true), 'Image order updated');
 });
 exports.deletePropertyImage = (0, errors_1.asyncHandler)(async (req, res) => {
     const existing = await (0, propertyService_1.assertCanAccessProperty)(req.params.id, req.user.id, req.user.role);
@@ -298,7 +307,7 @@ exports.deletePropertyImage = (0, errors_1.asyncHandler)(async (req, res) => {
     ]);
     await (0, uploadService_1.unlinkUnreferencedUpload)(target.url);
     const updated = await prisma_1.prisma.property.findUniqueOrThrow({ where: { id: existing.id }, include: propertyService_1.propertyInclude });
-    return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated), 'Image removed');
+    return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated, true), 'Image removed');
 });
 exports.deleteProperty = (0, errors_1.asyncHandler)(async (req, res) => {
     const existing = await (0, propertyService_1.assertCanAccessProperty)(req.params.id, req.user.id, req.user.role);
@@ -318,7 +327,7 @@ exports.getSellerStatistics = (0, errors_1.asyncHandler)(async (req, res) => {
         counts[g.status] = g._count._all;
     const userId = req.user.id;
     const [inquiries, openInquiries, unreadMessages, unreadNotifications, totalViews] = await Promise.all([
-        prisma_1.prisma.inquiry.count({ where: { sellerId: userId } }),
+        prisma_1.prisma.inquiry.count({ where: { sellerId: userId, status: { in: ['OPEN', 'RESPONDED', 'CLOSED'] } } }),
         prisma_1.prisma.inquiry.count({ where: { sellerId: userId, status: 'OPEN' } }),
         prisma_1.prisma.message.count({ where: { isRead: false, senderId: { not: userId }, conversation: { sellerId: userId } } }),
         prisma_1.prisma.notification.count({ where: { userId, isRead: false } }),

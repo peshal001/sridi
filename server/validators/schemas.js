@@ -1,6 +1,6 @@
 ﻿"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.settingsSchema = exports.imageOrderSchema = exports.userStatusSchema = exports.reportReviewSchema = exports.reportSchema = exports.messageSchema = exports.inquiryStatusSchema = exports.inquirySchema = exports.amenitySchema = exports.categorySchema = exports.featureSchema = exports.statusUpdateSchema = exports.approvalSchema = exports.propertyQuerySchema = exports.updatePropertySchema = exports.createPropertySchema = exports.propertyBaseSchema = exports.changePasswordSchema = exports.profileUpdateSchema = exports.resetPasswordSchema = exports.forgotPasswordSchema = exports.loginSchema = exports.registerSchema = void 0;
+exports.settingsSchema = exports.imageOrderSchema = exports.userStatusSchema = exports.reportReviewSchema = exports.reportSchema = exports.messageSchema = exports.inquiryReviewSchema = exports.inquiryStatusSchema = exports.inquirySchema = exports.amenitySchema = exports.categorySchema = exports.featureSchema = exports.statusUpdateSchema = exports.approvalSchema = exports.propertyQuerySchema = exports.updatePropertySchema = exports.createPropertySchema = exports.propertyBaseSchema = exports.changePasswordSchema = exports.profileUpdateSchema = exports.resetPasswordSchema = exports.forgotPasswordSchema = exports.loginSchema = exports.registerSchema = void 0;
 const zod_1 = require("zod");
 const client_1 = require("@prisma/client");
 const email = zod_1.z.string().trim().email().max(160).toLowerCase();
@@ -236,6 +236,10 @@ exports.inquirySchema = zod_1.z.object({
 });
 exports.inquiryStatusSchema = zod_1.z.object({
     status: zod_1.z.enum(['OPEN', 'RESPONDED', 'CLOSED']),
+});
+exports.inquiryReviewSchema = zod_1.z.object({
+    status: zod_1.z.enum(['OPEN', 'REJECTED']),
+    adminRemark: zod_1.z.string().trim().max(1000).optional(),
 });
 exports.messageSchema = zod_1.z.object({ body: zod_1.z.string().trim().min(1).max(3000) });
 exports.reportSchema = zod_1.z.object({

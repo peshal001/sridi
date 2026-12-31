@@ -82,9 +82,11 @@ enum ReportStatus {
 }
 
 enum InquiryStatus {
+  PENDING_REVIEW
   OPEN
   RESPONDED
   CLOSED
+  REJECTED
 }
 
 enum NotificationType {
@@ -337,7 +339,9 @@ model Inquiry {
   buyerId    String
   sellerId   String
   message    String        @db.Text
-  status     InquiryStatus @default(OPEN)
+  status     InquiryStatus @default(PENDING_REVIEW)
+  adminRemark String?      @db.Text
+  reviewedAt DateTime?
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
@@ -349,6 +353,7 @@ model Inquiry {
   @@unique([propertyId, buyerId])
   @@index([buyerId, createdAt])
   @@index([sellerId, status])
+  @@index([status, createdAt])
   @@index([propertyId])
 }
 

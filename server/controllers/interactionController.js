@@ -34,12 +34,12 @@ const conversationInclude = {
     inquiry: { select: { id: true, status: true, message: true, createdAt: true, updatedAt: true } },
 };
 exports.getFavorites = (0, errors_1.asyncHandler)(async (req, res) => {
-    const rows = await prisma_1.prisma.favorite.findMany({
-        where: { userId: req.user.id, property: { deletedAt: null } },
-        include: { property: { include: propertyService_1.propertyInclude } },
-        orderBy: { createdAt: 'desc' },
-    });
-    return (0, response_1.sendSuccess)(res, rows.map((r) => (0, propertyService_1.formatProperty)(r.property)));
+    const [rows, approvedInquiries] = await Promise.all([
+        prisma_1.prisma.favorite.findMany({ where: { userId: req.user.id, property: { deletedAt: null } }, include: { property: { include: propertyService_1.propertyInclude } }, orderBy: { createdAt: 'desc' } }),
+        prisma_1.prisma.inquiry.findMany({ where: { buyerId: req.user.id, status: { in: ['OPEN', 'RESPONDED', 'CLOSED'] } }, select: { propertyId: true } }),
+    ]);
+    const contactUnlocked = new Set(approvedInquiries.map((inquiry) => inquiry.propertyId));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row.property, contactUnlocked.has(row.propertyId))));
 });
 exports.toggleFavorite = (0, errors_1.asyncHandler)(async (req, res) => {
     const propertyId = req.params.propertyId;
@@ -74,122 +74,60 @@ exports.createInquiry = (0, errors_1.asyncHandler)(async (req, res) => {
         throw new errors_1.AppError('Property not found', 404);
     if (property.sellerId === req.user.id)
         throw new errors_1.AppError('You cannot inquire about your own property', 400);
-    const buyer = await prisma_1.prisma.user.findUnique({
-        where: { id: buyerId },
-        select: { email: true, profile: { select: { fullName: true } } },
-    });
+    const buyer = await prisma_1.prisma.user.findUnique({ where: { id: buyerId }, select: { email: true, profile: { select: { fullName: true } } } });
     const buyerLabel = buyer?.profile?.fullName || buyer?.email || req.user.email;
-    const sellerLink = (conversationId) => `/dashboard/seller/messages?conversation=${conversationId}`;
-    const appendToExistingThread = async (existingId) => {
-        const existing = await prisma_1.prisma.inquiry.findUnique({
-            where: { id: existingId },
-            include: { conversation: { select: { id: true } } },
-        });
-        if (!existing)
-            throw new errors_1.AppError('Inquiry not found', 404);
-        if (existing.status === 'CLOSED') {
-            throw new errors_1.AppError('This inquiry thread is closed. Reopen it from your messages or inquiries to continue.', 400);
-        }
-        const outcome = await prisma_1.prisma.$transaction(async (tx) => {
-            const conv = existing.conversation
-                ? await tx.conversation.update({
-                    where: { id: existing.conversation.id },
-                    data: { lastMessageAt: new Date() },
-                })
-                : await tx.conversation.create({
-                    data: {
-                        inquiryId: existing.id,
-                        propertyId,
-                        buyerId,
-                        sellerId: property.sellerId,
-                        lastMessageAt: new Date(),
-                    },
-                });
-            const msg = await tx.message.create({
-                data: { conversationId: conv.id, senderId: buyerId, body: message },
-                include: { sender: { select: senderSelect } },
-            });
-            const inquiry = await tx.inquiry.update({
-                where: { id: existing.id },
-                data: { status: 'OPEN' },
-            });
-            const notification = await tx.notification.create({
-                data: {
-                    userId: property.sellerId,
-                    type: 'NEW_INQUIRY',
-                    title: 'Buyer follow-up inquiry',
-                    body: `${buyerLabel} sent a message about "${property.title}"`.slice(0, 480),
-                    link: sellerLink(conv.id),
-                },
-            });
-            return { inquiry, conversation: conv, message: msg, notification };
-        });
-        (0, socket_1.emitNewMessage)(outcome.conversation.id, outcome.message, [buyerId, property.sellerId]);
-        (0, socket_1.emitConversationUpdate)([buyerId, property.sellerId]);
-        (0, socket_1.emitInquiryUpdate)([buyerId, property.sellerId], outcome.inquiry);
-        (0, socket_1.emitNotification)(property.sellerId, outcome.notification);
-        return (0, response_1.sendSuccess)(res, {
-            inquiry: outcome.inquiry,
-            conversation: outcome.conversation,
-            firstMessage: outcome.message,
-            message: outcome.message,
-            isExisting: true,
-        }, 'Message added to your existing inquiry', 200);
-    };
-    const alreadyExisting = await prisma_1.prisma.inquiry.findUnique({
-        where: { propertyId_buyerId: { propertyId, buyerId } },
-        select: { id: true },
-    });
-    if (alreadyExisting)
-        return appendToExistingThread(alreadyExisting.id);
-    try {
+    const adminUsers = await prisma_1.prisma.user.findMany({ where: { role: 'ADMIN', isActive: true, isSuspended: false }, select: { id: true } });
+    const existing = await prisma_1.prisma.inquiry.findUnique({ where: { propertyId_buyerId: { propertyId, buyerId } }, include: { conversation: true } });
+    if (existing?.status === 'PENDING_REVIEW') {
+        throw new errors_1.AppError('Your inquiry is waiting for administrator approval.', 409);
+    }
+    if (existing?.status === 'REJECTED') {
         const result = await prisma_1.prisma.$transaction(async (tx) => {
-            const inquiry = await tx.inquiry.create({
-                data: { propertyId, buyerId, sellerId: property.sellerId, message },
-            });
-            const conversation = await tx.conversation.create({
-                data: { inquiryId: inquiry.id, propertyId, buyerId, sellerId: property.sellerId },
-            });
-            const firstMessage = await tx.message.create({
-                data: { conversationId: conversation.id, senderId: buyerId, body: message },
-                include: { sender: { select: senderSelect } },
-            });
-            await tx.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date() } });
-            const notification = await tx.notification.create({
-                data: {
-                    userId: property.sellerId,
-                    type: 'NEW_INQUIRY',
-                    title: 'New buyer inquiry',
-                    body: `${buyerLabel} inquired about "${property.title}"`.slice(0, 480),
-                    link: sellerLink(conversation.id),
-                },
-            });
-            return { inquiry, conversation, firstMessage, message: firstMessage, isExisting: false, notification };
+            const inquiry = await tx.inquiry.update({ where: { id: existing.id }, data: { message, status: 'PENDING_REVIEW', adminRemark: null, reviewedAt: null } });
+            const notifications = await Promise.all(adminUsers.map((admin) => tx.notification.create({ data: { userId: admin.id, type: 'NEW_INQUIRY', title: 'Buyer inquiry needs review', body: `${buyerLabel} resubmitted a contact request for "${property.title}"`.slice(0, 480), link: '/pages/dashboard.html?section=inquiries' } })));
+            return { inquiry, notifications };
+        });
+        (0, socket_1.emitInquiryUpdate)([buyerId, ...adminUsers.map((admin) => admin.id)], result.inquiry);
+        result.notifications.forEach((notification) => (0, socket_1.emitNotification)(notification.userId, notification));
+        return (0, response_1.sendSuccess)(res, { inquiry: result.inquiry }, 'Inquiry resubmitted for administrator approval', 200);
+    }
+    if (existing?.status === 'CLOSED') {
+        throw new errors_1.AppError('This inquiry thread is closed. Reopen it from your messages or inquiries to continue.', 400);
+    }
+    if (existing) {
+        const conversation = existing.conversation;
+        if (!conversation)
+            throw new errors_1.AppError('This approved inquiry has no conversation. Contact an administrator.', 409);
+        const result = await prisma_1.prisma.$transaction(async (tx) => {
+            const conv = await tx.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date() } });
+            const firstMessage = await tx.message.create({ data: { conversationId: conv.id, senderId: buyerId, body: message }, include: { sender: { select: senderSelect } } });
+            const inquiry = await tx.inquiry.update({ where: { id: existing.id }, data: { status: 'OPEN' } });
+            const notification = await tx.notification.create({ data: { userId: property.sellerId, type: 'NEW_INQUIRY', title: 'Buyer follow-up inquiry', body: `${buyerLabel} sent a message about "${property.title}"`.slice(0, 480), link: `/pages/dashboard.html?section=messages` } });
+            return { inquiry, conversation: conv, firstMessage, notification };
         });
         (0, socket_1.emitNewMessage)(result.conversation.id, result.firstMessage, [buyerId, property.sellerId]);
         (0, socket_1.emitConversationUpdate)([buyerId, property.sellerId]);
         (0, socket_1.emitInquiryUpdate)([buyerId, property.sellerId], result.inquiry);
         (0, socket_1.emitNotification)(property.sellerId, result.notification);
-        const { notification: _notification, ...payload } = result;
-        return (0, response_1.sendSuccess)(res, payload, 'Inquiry sent to the seller', 201);
+        return (0, response_1.sendSuccess)(res, { inquiry: result.inquiry, conversation: result.conversation, firstMessage: result.firstMessage, isExisting: true }, 'Message added to your approved inquiry', 200);
     }
-    catch (error) {
-        // Concurrent double-submit hit the (propertyId, buyerId) unique constraint: append to the winning thread.
-        if (isUniqueConstraintError(error)) {
-            const winner = await prisma_1.prisma.inquiry.findUnique({
-                where: { propertyId_buyerId: { propertyId, buyerId } },
-                select: { id: true },
-            });
-            if (winner)
-                return appendToExistingThread(winner.id);
-        }
+    const result = await prisma_1.prisma.$transaction(async (tx) => {
+        const inquiry = await tx.inquiry.create({ data: { propertyId, buyerId, sellerId: property.sellerId, message, status: 'PENDING_REVIEW' } });
+        const notifications = await Promise.all(adminUsers.map((admin) => tx.notification.create({ data: { userId: admin.id, type: 'NEW_INQUIRY', title: 'Buyer inquiry needs review', body: `${buyerLabel} requested contact about "${property.title}"`.slice(0, 480), link: '/pages/dashboard.html?section=inquiries' } })));
+        return { inquiry, notifications };
+    }).catch((error) => {
+        if (isUniqueConstraintError(error))
+            throw new errors_1.AppError('A contact request for this property already exists. Refresh your page to see its status.', 409);
         throw error;
-    }
+    });
+    (0, socket_1.emitInquiryUpdate)([buyerId, ...adminUsers.map((admin) => admin.id)], result.inquiry);
+    result.notifications.forEach((notification) => (0, socket_1.emitNotification)(notification.userId, notification));
+    return (0, response_1.sendSuccess)(res, { inquiry: result.inquiry }, 'Inquiry submitted for administrator approval', 201);
 });
 exports.getInquiries = (0, errors_1.asyncHandler)(async (req, res) => {
     const as = req.query.as === 'seller' && req.user.role !== 'BUYER' ? 'seller' : req.user.role === 'SELLER' ? 'seller' : 'buyer';
     const rows = await prisma_1.prisma.inquiry.findMany({
-        where: as === 'seller' ? { sellerId: req.user.id } : { buyerId: req.user.id },
+        where: as === 'seller' ? { sellerId: req.user.id, status: { in: ['OPEN', 'RESPONDED', 'CLOSED'] } } : { buyerId: req.user.id },
         include: {
             property: { select: { id: true, title: true, slug: true, priceNpr: true, status: true, images: { take: 1, orderBy: { sortOrder: 'asc' } } } },
             buyer: { select: { id: true, email: true, profile: { select: { fullName: true, phone: true } } } },
@@ -204,7 +142,12 @@ exports.getInquiries = (0, errors_1.asyncHandler)(async (req, res) => {
         },
         orderBy: { updatedAt: 'desc' },
     });
-    return (0, response_1.sendSuccess)(res, rows);
+    const visibleRows = as === 'buyer' ? rows.map((row) => {
+        if (['OPEN', 'RESPONDED', 'CLOSED'].includes(row.status))
+            return row;
+        return { ...row, seller: { ...row.seller, email: null, profile: row.seller.profile ? { ...row.seller.profile, phone: null } : null } };
+    }) : rows;
+    return (0, response_1.sendSuccess)(res, visibleRows);
 });
 exports.updateInquiryStatus = (0, errors_1.asyncHandler)(async (req, res) => {
     const inquiry = await prisma_1.prisma.inquiry.findUnique({
@@ -219,6 +162,9 @@ exports.updateInquiryStatus = (0, errors_1.asyncHandler)(async (req, res) => {
     const isAdmin = req.user.role === 'ADMIN';
     if (!isBuyer && !isSeller && !isAdmin) {
         throw new errors_1.AppError('You are not a participant in this inquiry', 403);
+    }
+    if (['PENDING_REVIEW', 'REJECTED'].includes(inquiry.status)) {
+        throw new errors_1.AppError('This contact request must be approved by an administrator before it can be reopened or changed.', 403);
     }
     const nextStatus = req.body.status;
     // Buyers may only close or reopen their own inquiry thread; RESPONDED is seller-controlled.
@@ -453,13 +399,14 @@ exports.getMyReports = (0, errors_1.asyncHandler)(async (req, res) => {
     }));
 });
 exports.getBuyerStats = (0, errors_1.asyncHandler)(async (req, res) => {
-    const [favorites, inquiries, openInquiries, unreadMessages, unreadNotifications] = await Promise.all([
+    const [favorites, inquiries, openInquiries, pendingInquiries, unreadMessages, unreadNotifications] = await Promise.all([
         prisma_1.prisma.favorite.count({ where: { userId: req.user.id } }),
         prisma_1.prisma.inquiry.count({ where: { buyerId: req.user.id } }),
         prisma_1.prisma.inquiry.count({ where: { buyerId: req.user.id, status: { in: ['OPEN', 'RESPONDED'] } } }),
+        prisma_1.prisma.inquiry.count({ where: { buyerId: req.user.id, status: 'PENDING_REVIEW' } }),
         prisma_1.prisma.message.count({ where: { isRead: false, senderId: { not: req.user.id }, conversation: { buyerId: req.user.id } } }),
         prisma_1.prisma.notification.count({ where: { userId: req.user.id, isRead: false } }),
     ]);
-    return (0, response_1.sendSuccess)(res, { favorites, inquiries, openInquiries, unreadMessages, unreadNotifications });
+    return (0, response_1.sendSuccess)(res, { favorites, inquiries, openInquiries, pendingInquiries, unreadMessages, unreadNotifications });
 });
 

@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 const settings = require("../config.js");
 process.env.DATABASE_URL = settings.DATABASE_URL;
 process.env.NODE_ENV = settings.NODE_ENV || "development";
@@ -7,15 +7,15 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 /**
- * Sridi Real Estate - Demonstration seed data.
- * All accounts and listings below are DEMONSTRATION DATA for TU BCA project evaluation.
- * Demo passwords: Admin@123 (admin), Seller@123 (sellers), Buyer@123 (buyers)
+ * Sridi Real Estate - initial account and listing records.
+ * Account and listing records for the TU BCA academic project.
+ * Account passwords: Admin@123 (admin), Seller@123 (sellers), Buyer@123 (buyers)
  */
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const client_1 = require("@prisma/client");
 const units_1 = require("../server/utils/units");
 const prisma = new client_1.PrismaClient();
-const demoPassword = async (plain) => bcryptjs_1.default.hash(plain, 10);
+const hashPassword = async (plain) => bcryptjs_1.default.hash(plain, 10);
 async function seedCategories() {
     const data = [
         { name: 'Residential House', slug: 'house', type: 'HOUSE', description: 'Independent houses and villas for sale across Nepal', icon: 'Home', sortOrder: 1 },
@@ -55,23 +55,23 @@ async function seedUsers() {
     const specs = [
         {
             email: 'admin@sridi.example', password: 'Admin@123', role: 'ADMIN',
-            fullName: 'Sridi Administrator (DEMO)', phone: '+977-9800000001', district: 'Kathmandu', province: 'Bagmati',
+            fullName: 'Dipika Dahal', phone: '+977-9800000001', district: 'Kathmandu', province: 'Bagmati',
         },
         {
             email: 'seller@sridi.example', password: 'Seller@123', role: 'SELLER',
-            fullName: 'Ramesh Shrestha (DEMO SELLER)', phone: '+977-9841234567', district: 'Lalitpur', province: 'Bagmati',
+            fullName: 'Ramesh Shrestha', phone: '+977-9841234567', district: 'Lalitpur', province: 'Bagmati',
         },
         {
             email: 'seller2@sridi.example', password: 'Seller@123', role: 'SELLER',
-            fullName: 'Sunita Gurung (DEMO SELLER)', phone: '+977-9851234567', district: 'Kaski', province: 'Gandaki',
+            fullName: 'Sunita Gurung', phone: '+977-9851234567', district: 'Kaski', province: 'Gandaki',
         },
         {
             email: 'buyer@sridi.example', password: 'Buyer@123', role: 'BUYER',
-            fullName: 'Anish Karki (DEMO BUYER)', phone: '+977-9861234567', district: 'Kathmandu', province: 'Bagmati',
+            fullName: 'Anish Karki', phone: '+977-9861234567', district: 'Kathmandu', province: 'Bagmati',
         },
         {
             email: 'buyer2@sridi.example', password: 'Buyer@123', role: 'BUYER',
-            fullName: 'Priya Thapa (DEMO BUYER)', phone: '+977-9871234567', district: 'Chitwan', province: 'Bagmati',
+            fullName: 'Priya Thapa', phone: '+977-9871234567', district: 'Chitwan', province: 'Bagmati',
         },
     ];
     const map = {};
@@ -82,10 +82,10 @@ async function seedUsers() {
             const targetExists = await prisma.user.findUnique({ where: { email: s.email }, select: { id: true } });
             if (legacyUser && !targetExists) {
                 await prisma.user.update({ where: { id: legacyUser.id }, data: { email: s.email } });
-                console.log(`Renamed legacy demo account ${legacyEmail} -> ${s.email}`);
+                console.log(`Renamed legacy account ${legacyEmail} -> ${s.email}`);
             }
         }
-        const hash = await demoPassword(s.password);
+        const hash = await hashPassword(s.password);
         const user = await prisma.user.upsert({
             where: { email: s.email },
             create: {
@@ -95,10 +95,10 @@ async function seedUsers() {
             update: {},
         });
         const profile = await prisma.userProfile.findUnique({ where: { userId: user.id } });
-        if (profile && /sridhi/i.test(profile.fullName)) {
+        if (profile) {
             await prisma.userProfile.update({
                 where: { userId: user.id },
-                data: { fullName: profile.fullName.replace(/Sridhi/g, 'Sridi').replace(/SRIDHI/g, 'SRIDI').replace(/sridhi/g, 'sridi') },
+                data: { fullName: s.fullName, phone: s.phone, district: s.district, province: s.province },
             });
         }
         map[s.email] = user.id;
@@ -109,7 +109,7 @@ const properties = [
     {
         slug: 'modern-family-house-jhamsikhel-lalitpur',
         title: 'Modern 4-Bedroom Family House in Jhamsikhel, Lalitpur',
-        description: 'A well-built contemporary family residence in the peaceful neighbourhood of Jhamsikhel. Features a wide frontage, landscaped garden, modular kitchen, two balconies, covered parking for two vehicles, and reliable water and electricity supply. Easy access to schools, hospitals and Labim Mall. Demonstration listing for Sridi.',
+        description: 'A well-built contemporary family residence in the peaceful neighbourhood of Jhamsikhel. Features a wide frontage, landscaped garden, modular kitchen, two balconies, covered parking for two vehicles, and reliable water and electricity supply. Easy access to schools, hospitals and Labim Mall.',
         category: 'HOUSE', province: 'Bagmati', district: 'Lalitpur', municipality: 'Lalitpur Metropolitan City', wardNumber: 3,
         address: 'Jhamsikhel, Lalitpur', landmark: 'Near Labim Mall', priceNpr: 38500000, negotiable: true,
         areaValue: 3.5, areaUnit: 'AANA', roadWidth: 20, status: 'APPROVED', featured: true, seller: 'seller@sridi.example',
@@ -119,7 +119,7 @@ const properties = [
     {
         slug: 'corner-plot-budhanilkantha-kathmandu',
         title: 'Corner Residential Plot near Budhanilkantha, Kathmandu',
-        description: 'A prime corner land parcel with blacktop road frontage on two sides, suitable for constructing a residential home or small apartment building. Clear access to water, electricity and drainage. Quiet residential surroundings with easy connectivity to Budhanilkantha School and Shivapuri foothills. Demonstration listing.',
+        description: 'A prime corner land parcel with blacktop road frontage on two sides, suitable for constructing a residential home or small apartment building. Clear access to water, electricity and drainage. Quiet residential surroundings with easy connectivity to Budhanilkantha School and Shivapuri foothills.',
         category: 'LAND', province: 'Bagmati', district: 'Kathmandu', municipality: 'Budhanilkantha Municipality', wardNumber: 5,
         address: 'Kapkanashal, Budhanilkantha', landmark: '5 minutes from Budhanilkantha School', priceNpr: 24500000, negotiable: true,
         areaValue: 5, areaUnit: 'AANA', roadWidth: 16, status: 'APPROVED', featured: true, seller: 'seller@sridi.example',
@@ -129,7 +129,7 @@ const properties = [
     {
         slug: 'lakeside-villa-pokhara-kaski',
         title: 'Spacious Villa with Lake View in Pokhara, Kaski',
-        description: 'An elegant three-storey villa located in a calm residential area of Pokhara with views towards the Annapurna range. Spacious living and dining areas, four bedrooms, a rooftop terrace, private garden and ample parking. Ideal as a family home or guest residence. Demonstration listing.',
+        description: 'An elegant three-storey villa located in a calm residential area of Pokhara with views towards the Annapurna range. Spacious living and dining areas, four bedrooms, a rooftop terrace, private garden and ample parking. Ideal as a family home or guest residence.',
         category: 'HOUSE', province: 'Gandaki', district: 'Kaski', municipality: 'Pokhara Metropolitan City', wardNumber: 18,
         address: 'Sarangkot Road, Pokhara', landmark: 'Near Sarangkot viewpoint road', priceNpr: 42000000, negotiable: false,
         areaValue: 6, areaUnit: 'AANA', roadWidth: 14, status: 'APPROVED', featured: true, seller: 'seller2@sridi.example',
@@ -139,7 +139,7 @@ const properties = [
     {
         slug: 'residential-plot-bhaktapur-tachupal',
         title: 'Residential Plot in Traditional Bhaktapur Area',
-        description: 'Well-located residential land with easy road access near Bhaktapur Durbar Square. Suitable for a traditional-style house or small residential compound. Utilities available along the frontage. Demonstration listing.',
+        description: 'Well-located residential land with easy road access near Bhaktapur Durbar Square. Suitable for a traditional-style house or small residential compound. Utilities available along the frontage.',
         category: 'LAND', province: 'Bagmati', district: 'Bhaktapur', municipality: 'Bhaktapur Municipality', wardNumber: 7,
         address: 'Tachupal Tole, Bhaktapur', landmark: 'Near Bhaktapur Durbar Square', priceNpr: 9800000, negotiable: true,
         areaValue: 2, areaUnit: 'AANA', roadWidth: 10, status: 'APPROVED', seller: 'seller@sridi.example',
@@ -149,7 +149,7 @@ const properties = [
     {
         slug: 'commercial-land-biratnagar-main-road',
         title: 'Commercial Land along Main Road in Biratnagar',
-        description: 'High-visibility commercial plot along the main road in Biratnagar with strong footfall and proximity to markets and banks. Suitable for a showroom, office building or retail complex. Demonstration listing.',
+        description: 'High-visibility commercial plot along the main road in Biratnagar with strong footfall and proximity to markets and banks. Suitable for a showroom, office building or retail complex.',
         category: 'LAND', province: 'Koshi', district: 'Morang', municipality: 'Biratnagar Metropolitan City', wardNumber: 6,
         address: 'Main Road, Biratnagar', landmark: 'Near Biratnagar Bazar', priceNpr: 18000000, negotiable: true,
         areaValue: 4, areaUnit: 'KATTHA', roadWidth: 24, status: 'APPROVED', featured: true, seller: 'seller2@sridi.example',
@@ -159,7 +159,7 @@ const properties = [
     {
         slug: 'townhouse-narayanghat-chitwan',
         title: 'Modern Townhouse with Garden in Narayanghat, Chitwan',
-        description: 'A comfortable modern townhouse in a residential colony in Narayanghat. Includes three bedrooms, a functional kitchen, covered parking, garden space and reliable utility connections. Close to schools and hospitals. Demonstration listing.',
+        description: 'A comfortable modern townhouse in a residential colony in Narayanghat. Includes three bedrooms, a functional kitchen, covered parking, garden space and reliable utility connections. Close to schools and hospitals.',
         category: 'HOUSE', province: 'Bagmati', district: 'Chitwan', municipality: 'Bharatpur Metropolitan City', wardNumber: 10,
         address: 'Hetauda Road, Narayanghat', landmark: 'Near Bharatpur Hospital', priceNpr: 19500000, negotiable: true,
         areaValue: 2400, areaUnit: 'SQFT', roadWidth: 12, status: 'APPROVED', seller: 'seller@sridi.example',
@@ -169,7 +169,7 @@ const properties = [
     {
         slug: 'apartment-units-lazimpat-kathmandu',
         title: '2-Bedroom Apartment in Lazimpat, Kathmandu',
-        description: 'Bright and well-maintained apartment unit on the third floor of a managed residential building in Lazimpat. Includes lift access, dedicated parking, 24-hour security and backup water. Convenient to embassies, cafes and city centres. Demonstration listing.',
+        description: 'Bright and well-maintained apartment unit on the third floor of a managed residential building in Lazimpat. Includes lift access, dedicated parking, 24-hour security and backup water. Convenient to embassies, cafes and city centres.',
         category: 'APARTMENT', province: 'Bagmati', district: 'Kathmandu', municipality: 'Kathmandu Metropolitan City', wardNumber: 2,
         address: 'Lazimpat, Kathmandu', landmark: 'Near Lazimpat Durbar', priceNpr: 16500000, negotiable: false,
         areaValue: 1250, areaUnit: 'SQFT', roadWidth: 16, status: 'APPROVED', seller: 'seller2@sridi.example',
@@ -179,7 +179,7 @@ const properties = [
     {
         slug: 'agricultural-land-chitwan-rawatpur',
         title: 'Fertile Agricultural Land in Chitwan',
-        description: 'Flat and fertile agricultural plot with irrigation access in Chitwan. Suitable for farming or long-term land investment. Road access available nearby. Demonstration listing.',
+        description: 'Flat and fertile agricultural plot with irrigation access in Chitwan. Suitable for farming or long-term land investment. Road access available nearby.',
         category: 'LAND', province: 'Bagmati', district: 'Chitwan', municipality: 'Bharatpur Metropolitan City', wardNumber: 15,
         address: 'Rawatpur, Chitwan', landmark: 'Near East-West Highway', priceNpr: 6200000, negotiable: true,
         areaValue: 2, areaUnit: 'BIGHA', roadWidth: 8, status: 'APPROVED', seller: 'seller@sridi.example',
@@ -189,7 +189,7 @@ const properties = [
     {
         slug: 'family-home-patan-mangal-bazar',
         title: 'Renovated Family Home in Mangal Bazar, Patan',
-        description: 'A renovated traditional-meets-modern home in the heart of Patan. Features woodwork accents, a courtyard, three bedrooms and easy access to local markets and cultural sites. Demonstration listing.',
+        description: 'A renovated traditional-meets-modern home in the heart of Patan. Features woodwork accents, a courtyard, three bedrooms and easy access to local markets and cultural sites.',
         category: 'HOUSE', province: 'Bagmati', district: 'Lalitpur', municipality: 'Lalitpur Metropolitan City', wardNumber: 6,
         address: 'Mangal Bazar, Patan', landmark: 'Near Patan Dhoka', priceNpr: 29000000, negotiable: true,
         areaValue: 2.5, areaUnit: 'AANA', roadWidth: 12, status: 'RESERVED', seller: 'seller@sridi.example',
@@ -199,7 +199,7 @@ const properties = [
     {
         slug: 'sold-house-kalanki-kathmandu',
         title: 'Compact Family House in Kalanki, Kathmandu',
-        description: 'A compact and affordable family house with reliable road access and nearby public transport. This demonstration listing has already been sold.',
+        description: 'A compact and affordable family house with reliable road access and nearby public transport. The property has already been sold.',
         category: 'HOUSE', province: 'Bagmati', district: 'Kathmandu', municipality: 'Kathmandu Metropolitan City', wardNumber: 14,
         address: 'Kalanki, Kathmandu', landmark: 'Near Kalanki Chowk', priceNpr: 14500000, negotiable: false,
         areaValue: 1.5, areaUnit: 'AANA', roadWidth: 10, status: 'SOLD', seller: 'seller2@sridi.example',
@@ -209,7 +209,7 @@ const properties = [
     {
         slug: 'pending-house-swayambhu-kathmandu',
         title: 'Newly Constructed House near Swayambhu, Kathmandu',
-        description: 'Newly constructed three-storey house with modern fittings, rooftop terrace and parking. Waiting for administrator review. Demonstration listing.',
+        description: 'Newly constructed three-storey house with modern fittings, rooftop terrace and parking. Waiting for administrator review.',
         category: 'HOUSE', province: 'Bagmati', district: 'Kathmandu', municipality: 'Kathmandu Metropolitan City', wardNumber: 5,
         address: 'Swayambhu, Kathmandu', landmark: 'Near Swayambhu Stupa', priceNpr: 34000000, negotiable: true,
         areaValue: 3, areaUnit: 'AANA', roadWidth: 14, status: 'PENDING', seller: 'seller@sridi.example',
@@ -219,7 +219,7 @@ const properties = [
     {
         slug: 'pending-land-lalitpur-sankhamul',
         title: 'Residential Plot at Sankhamul, Lalitpur',
-        description: 'A levelled residential plot near the Manohara bridge with clear road access and utility connections. Awaiting approval. Demonstration listing.',
+        description: 'A levelled residential plot near the Manohara bridge with clear road access and utility connections. Awaiting approval.',
         category: 'LAND', province: 'Bagmati', district: 'Lalitpur', municipality: 'Lalitpur Metropolitan City', wardNumber: 1,
         address: 'Sankhamul, Lalitpur', landmark: 'Near Sankhamul Bridge', priceNpr: 21000000, negotiable: true,
         areaValue: 4, areaUnit: 'AANA', roadWidth: 14, status: 'PENDING', seller: 'seller2@sridi.example',
@@ -228,8 +228,8 @@ const properties = [
     },
     {
         slug: 'rejected-listing-missing-details',
-        title: 'Sample Listing Rejected for Missing Photographs (DEMO)',
-        description: 'This demonstration listing was rejected by the administrator because the submitted information needed clarification and additional photographs.',
+        title: 'Biratnagar Residential Plot',
+        description: 'This listing needs clearer photographs and additional information before it can be reviewed again.',
         category: 'LAND', province: 'Koshi', district: 'Morang', municipality: 'Biratnagar Metropolitan City', wardNumber: 3,
         address: 'Biratnagar, Morang', priceNpr: 4500000, negotiable: true,
         areaValue: 1, areaUnit: 'KATTHA', roadWidth: 6, status: 'REJECTED', seller: 'seller@sridi.example',
@@ -238,8 +238,8 @@ const properties = [
     },
     {
         slug: 'draft-house-pokhara-bijayapur',
-        title: 'Draft: Family House in Pokhara (DEMO)',
-        description: 'An unfinished seller draft saved for later editing. This demonstration listing is not visible in the public marketplace.',
+        title: 'Family House in Pokhara',
+        description: 'A seller draft saved for later editing. This listing is not visible in the public marketplace.',
         category: 'HOUSE', province: 'Gandaki', district: 'Kaski', municipality: 'Pokhara Metropolitan City', wardNumber: 9,
         address: 'Pokhara, Kaski', priceNpr: 22000000, negotiable: true,
         areaValue: 2, areaUnit: 'AANA', roadWidth: 12, status: 'DRAFT', seller: 'seller2@sridi.example',
@@ -248,7 +248,7 @@ const properties = [
     },
 ];
 async function main() {
-    console.log('Seeding Sridi Real Estate demonstration data...');
+    console.log('Setting up Sridi Real Estate sample accounts and listings...');
     const cats = await seedCategories();
     const amenities = await seedAmenities();
     const users = await seedUsers();
@@ -284,7 +284,7 @@ async function main() {
                 areaSqft: (0, units_1.toSquareFeet)(p.areaValue, p.areaUnit),
                 roadAccess: true,
                 roadWidth: p.roadWidth,
-                sellerContactName: p.seller === 'seller2@sridi.example' ? 'Sunita Gurung (DEMO)' : 'Ramesh Shrestha (DEMO)',
+                sellerContactName: p.seller === 'seller2@sridi.example' ? 'Sunita Gurung' : 'Ramesh Shrestha',
                 sellerContactPhone: p.seller === 'seller2@sridi.example' ? '+977-9851234567' : '+977-9841234567',
                 status: p.status,
                 isFeatured: Boolean(p.featured),
@@ -304,15 +304,15 @@ async function main() {
                 ...(p.land ? { landDetail: { create: p.land } } : {}),
                 statusHistory: {
                     create: [
-                        { changedById: ownerId, fromStatus: null, toStatus: 'DRAFT', remarks: 'Draft created (DEMO)' },
+                        { changedById: ownerId, fromStatus: null, toStatus: 'DRAFT', remarks: 'Draft created' },
                         ...(p.status === 'APPROVED' || p.status === 'RESERVED' || p.status === 'SOLD'
-                            ? [{ changedById: adminId, fromStatus: 'PENDING', toStatus: 'APPROVED', remarks: 'Approved after review (DEMO)' }]
+                            ? [{ changedById: adminId, fromStatus: 'PENDING', toStatus: 'APPROVED', remarks: 'Approved after review' }]
                             : []),
                         ...(p.status === 'REJECTED'
-                            ? [{ changedById: adminId, fromStatus: 'PENDING', toStatus: 'REJECTED', remarks: 'Missing clear photographs (DEMO)' }]
+                            ? [{ changedById: adminId, fromStatus: 'PENDING', toStatus: 'REJECTED', remarks: 'Missing clear photographs' }]
                             : []),
                         ...(p.status !== 'DRAFT' && p.status !== 'REJECTED'
-                            ? [{ changedById: ownerId, fromStatus: 'DRAFT', toStatus: 'PENDING', remarks: 'Submitted for review (DEMO)' }]
+                            ? [{ changedById: ownerId, fromStatus: 'DRAFT', toStatus: 'PENDING', remarks: 'Submitted for review' }]
                             : []),
                     ],
                 },
@@ -320,7 +320,7 @@ async function main() {
         });
         propertyMap[p.slug] = created.id;
     }
-    // Favorites, inquiries, conversation and messages (DEMO)
+    // Favorites, inquiries, conversation and messages
     const favoriteSlugs = ['modern-family-house-jhamsikhel-lalitpur', 'corner-plot-budhanilkantha-kathmandu', 'lakeside-villa-pokhara-kaski'];
     for (const slug of favoriteSlugs) {
         if (!propertyMap[slug])
@@ -339,7 +339,7 @@ async function main() {
             const inquiry = await prisma.inquiry.create({
                 data: {
                     propertyId, buyerId, sellerId,
-                    message: 'Hello, is the Jhamsikhel house still available? Could we schedule a site visit this weekend? (DEMO)',
+                    message: 'Hello, is the Jhamsikhel house still available? Could we schedule a site visit this weekend?',
                     status: 'RESPONDED',
                 },
             });
@@ -349,11 +349,11 @@ async function main() {
             await prisma.message.createMany({
                 data: [
                     { conversationId: conversation.id, senderId: buyerId, body: inquiry.message, isRead: true },
-                    { conversationId: conversation.id, senderId: sellerId, body: 'Yes, it is available. Saturday morning at 10 AM works well for a visit. (DEMO)', isRead: false },
+                    { conversationId: conversation.id, senderId: sellerId, body: 'Yes, it is available. Saturday morning at 10 AM works well for a visit.', isRead: false },
                 ],
             });
             await prisma.notification.create({
-                data: { userId: buyerId, type: 'NEW_MESSAGE', title: 'Seller replied to your inquiry', body: 'Ramesh Shrestha replied about Jhamsikhel house (DEMO)', link: `/dashboard/buyer/messages?conversation=${conversation.id}` },
+                data: { userId: buyerId, type: 'NEW_MESSAGE', title: 'Seller replied to your inquiry', body: 'Ramesh Shrestha replied about Jhamsikhel house', link: `/dashboard/buyer/messages?conversation=${conversation.id}` },
             });
         }
         else {
@@ -373,7 +373,7 @@ async function main() {
             propertyId: propertyMap['corner-plot-budhanilkantha-kathmandu'],
             reporterId: users['buyer2@sridi.example'],
             reason: 'INCORRECT_PRICE',
-            details: 'Demonstration report: buyer requested clarification on negotiability.',
+            details: 'The buyer requested clarification about whether the asking price is negotiable.',
             status: 'PENDING',
         },
         update: {},
@@ -405,21 +405,23 @@ async function main() {
         await prisma.property.update({ where: { id: p.id }, data: { title: clean(p.title), description: clean(p.description) } });
     }
     const existingSeedLog = await prisma.adminActivityLog.findFirst({
-        where: { action: 'SEED_DEMO_DATA' },
-        select: { id: true },
+        where: { action: { in: ['SEED_DEMO_DATA', 'INITIAL_DATA_SETUP'] } },
+        select: { id: true, action: true },
     });
     if (!existingSeedLog) {
         await prisma.adminActivityLog.create({
             data: {
                 adminId,
-                action: 'SEED_DEMO_DATA',
+                action: 'INITIAL_DATA_SETUP',
                 entityType: 'System',
-                metadata: { properties: properties.length, note: 'Demonstration data for TU BCA project' },
+                metadata: { properties: properties.length, note: 'Sample account and listing setup for TU BCA project' },
             },
         });
+    } else if (existingSeedLog.action !== 'INITIAL_DATA_SETUP') {
+        await prisma.adminActivityLog.update({ where: { id: existingSeedLog.id }, data: { action: 'INITIAL_DATA_SETUP', metadata: { properties: properties.length, note: 'Sample account and listing setup for TU BCA project' } } });
     }
-    console.log(`Seed complete: ${properties.length} demo properties, ${Object.keys(users).length} demo users.`);
-    console.log('DEMO ACCOUNTS -> admin@sridi.example / Admin@123 | seller@sridi.example / Seller@123 | buyer@sridi.example / Buyer@123');
+    console.log(`Seed complete: ${properties.length} sample properties, ${Object.keys(users).length} accounts.`);
+    console.log('ACCOUNT ACCESS -> admin@sridi.example / Admin@123 | seller@sridi.example / Seller@123 | buyer@sridi.example / Buyer@123');
 }
 main()
     .catch((error) => {

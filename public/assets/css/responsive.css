@@ -7,6 +7,8 @@
   .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .property-detail-layout { grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr); }
+  .workspace-overview-grid { grid-template-columns: 1fr; }
+  .workspace-property-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 }
 @media (max-width: 760px) {
   .topbar { min-height: 65px; padding: 0 16px; }
@@ -22,8 +24,8 @@
   .auth-intro-note { margin-top: 0; }
   .auth-card-wrap { padding: 28px 22px; }
   .auth-card h2 { font-size: 27px; }
-  .demo-account-list { grid-template-columns: 1fr; }
-  .demo-account { flex-direction: row; align-items: center; justify-content: space-between; }
+  .quick-account-list { grid-template-columns: 1fr; }
+  .quick-account { flex-direction: row; align-items: center; justify-content: space-between; }
   .home-trust-strip { grid-template-columns: 1fr; gap: 0; padding: 6px 18px; }
   .home-trust-strip > div { padding: 12px 3px; border-right: 0; border-bottom: 1px solid var(--line); }
   .home-trust-strip > div:last-child { border-bottom: 0; }
@@ -40,6 +42,10 @@
   .faq-page-tools { align-items: flex-start; flex-direction: column; }
   .contact-grid { grid-template-columns: 1fr; }
   .contact-next-step { align-items: flex-start; flex-direction: column; }
+  .workspace-overview-grid { grid-template-columns: 1fr; }
+  .workspace-section-intro { align-items: flex-start; }
+  .workspace-panel-heading { align-items: flex-start; }
+  .workspace-property-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .grid { grid-template-columns: 1fr 1fr; }
   .filters { grid-template-columns: 1fr 1fr; }
   .section { padding: 38px 18px; }
@@ -105,6 +111,13 @@
   .role-picker { grid-template-columns: 1fr; }
   .site-footer-main { grid-template-columns: 1fr; }
   .footer-about { grid-column: auto; }
+  .workspace-section-intro { gap: 11px; padding: 14px; }
+  .workspace-section-icon { width: 38px; height: 38px; flex-basis: 38px; }
+  .workspace-panel { padding: 15px; }
+  .workspace-list-item { grid-template-columns: 50px minmax(0, 1fr); }
+  .workspace-list-item img { width: 50px; height: 42px; }
+  .workspace-list-item .status-badge { grid-column: 2; width: fit-content; }
+  .workspace-property-grid { grid-template-columns: 1fr !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

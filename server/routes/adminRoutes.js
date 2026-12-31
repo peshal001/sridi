@@ -59,5 +59,6 @@ router.delete('/amenities/:id', admin.deleteAmenity);
 router.get('/reports', admin.getReports);
 router.patch('/reports/:id', (0, validate_1.validate)(schemas_1.reportReviewSchema), admin.reviewReport);
 router.get('/inquiries', admin.getAllInquiries);
+router.patch('/inquiries/:id/review', (0, validate_1.validate)(schemas_1.inquiryReviewSchema), admin.reviewInquiry);
 exports.default = router;
 

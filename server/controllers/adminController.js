@@ -1,6 +1,6 @@
 ﻿"use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAllInquiries = exports.updateSettings = exports.getSettings = exports.getPublicSettings = exports.getActivityLogs = exports.reviewReport = exports.getReports = exports.deleteAmenity = exports.updateAmenity = exports.createAmenity = exports.getAmenities = exports.deleteCategory = exports.updateCategory = exports.createCategory = exports.getCategories = exports.setUserSuspension = exports.getUsers = exports.toggleFeatured = exports.reviewProperty = exports.getAllPropertiesAdmin = exports.getPendingQueue = exports.getDashboardStats = void 0;
+exports.reviewInquiry = exports.getAllInquiries = exports.updateSettings = exports.getSettings = exports.getPublicSettings = exports.getActivityLogs = exports.reviewReport = exports.getReports = exports.deleteAmenity = exports.updateAmenity = exports.createAmenity = exports.getAmenities = exports.deleteCategory = exports.updateCategory = exports.createCategory = exports.getCategories = exports.setUserSuspension = exports.getUsers = exports.toggleFeatured = exports.reviewProperty = exports.getAllPropertiesAdmin = exports.getPendingQueue = exports.getDashboardStats = void 0;
 const prisma_1 = require("../config/prisma");
 const errors_1 = require("../utils/errors");
 const response_1 = require("../utils/response");
@@ -16,7 +16,7 @@ const PUBLIC_SETTING_DEFAULTS = {
 };
 const PUBLIC_SETTING_KEYS = new Set([...Object.keys(PUBLIC_SETTING_DEFAULTS), 'supportHours', 'officeHours']);
 exports.getDashboardStats = (0, errors_1.asyncHandler)(async (_req, res) => {
-    const [totalUsers, buyers, sellers, totalListings, pending, approved, rejected, sold, totalInquiries, openReports, recentLogs,] = await Promise.all([
+    const [totalUsers, buyers, sellers, totalListings, pending, approved, rejected, sold, totalInquiries, pendingContactRequests, openReports, recentLogs,] = await Promise.all([
         prisma_1.prisma.user.count({ where: { deletedAt: null, role: { not: 'ADMIN' } } }),
         prisma_1.prisma.user.count({ where: { role: 'BUYER', deletedAt: null } }),
         prisma_1.prisma.user.count({ where: { role: 'SELLER', deletedAt: null } }),
@@ -26,12 +26,13 @@ exports.getDashboardStats = (0, errors_1.asyncHandler)(async (_req, res) => {
         prisma_1.prisma.property.count({ where: { status: 'REJECTED', deletedAt: null } }),
         prisma_1.prisma.property.count({ where: { status: 'SOLD', deletedAt: null } }),
         prisma_1.prisma.inquiry.count(),
+        prisma_1.prisma.inquiry.count({ where: { status: 'PENDING_REVIEW' } }),
         prisma_1.prisma.propertyReport.count({ where: { status: 'PENDING' } }),
         prisma_1.prisma.adminActivityLog.findMany({ orderBy: { createdAt: 'desc' }, take: 8, include: { admin: { select: { email: true, profile: { select: { fullName: true } } } } } }),
     ]);
     const byStatus = await prisma_1.prisma.property.groupBy({ by: ['status'], _count: { _all: true }, where: { deletedAt: null } });
     return (0, response_1.sendSuccess)(res, {
-        totalUsers, buyers, sellers, totalListings, pending, approved, rejected, sold, totalInquiries, openReports,
+        totalUsers, buyers, sellers, totalListings, pending, approved, rejected, sold, totalInquiries, pendingContactRequests, openReports,
         statusBreakdown: Object.fromEntries(byStatus.map((s) => [s.status, s._count._all])),
         recentLogs,
     });
@@ -50,7 +51,7 @@ exports.getPendingQueue = (0, errors_1.asyncHandler)(async (req, res) => {
             take: limit,
         }),
     ]);
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row, true)), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
 });
 exports.getAllPropertiesAdmin = (0, errors_1.asyncHandler)(async (req, res) => {
     const page = Number(req.query.page ?? 1);
@@ -64,7 +65,7 @@ exports.getAllPropertiesAdmin = (0, errors_1.asyncHandler)(async (req, res) => {
         prisma_1.prisma.property.count({ where }),
         prisma_1.prisma.property.findMany({ where, include: propertyService_1.propertyInclude, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
     ]);
-    return (0, response_1.sendSuccess)(res, rows.map(propertyService_1.formatProperty), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
+    return (0, response_1.sendSuccess)(res, rows.map((row) => (0, propertyService_1.formatProperty)(row, true)), undefined, 200, (0, response_1.paginationMeta)(total, page, limit));
 });
 exports.reviewProperty = (0, errors_1.asyncHandler)(async (req, res) => {
     const { status, remarks } = req.body;
@@ -118,7 +119,7 @@ exports.reviewProperty = (0, errors_1.asyncHandler)(async (req, res) => {
         return { result, notification: n };
     });
     (0, socket_1.emitNotification)(property.sellerId, notification);
-    return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated), `Property ${status.toLowerCase()}`);
+    return (0, response_1.sendSuccess)(res, (0, propertyService_1.formatProperty)(updated, true), `Property ${status.toLowerCase()}`);
 });
 exports.toggleFeatured = (0, errors_1.asyncHandler)(async (req, res) => {
     const property = await prisma_1.prisma.property.findFirst({ where: { id: req.params.id, deletedAt: null } });
@@ -369,10 +370,48 @@ exports.updateSettings = (0, errors_1.asyncHandler)(async (req, res) => {
     await (0, auditService_1.logAdminAction)({ adminId: req.user.id, action: 'UPDATE_SETTINGS', entityType: 'PlatformSetting', metadata: { keys: entries.map(([k]) => k) } });
     return (0, response_1.sendSuccess)(res, Object.fromEntries(entries), 'Settings saved');
 });
+exports.reviewInquiry = (0, errors_1.asyncHandler)(async (req, res) => {
+    const inquiry = await prisma_1.prisma.inquiry.findUnique({
+        where: { id: req.params.id },
+        include: { property: { select: { id: true, title: true } }, buyer: { select: { id: true, email: true, profile: { select: { fullName: true } } } }, seller: { select: { id: true } }, conversation: true },
+    });
+    if (!inquiry)
+        throw new errors_1.AppError('Inquiry not found', 404);
+    if (inquiry.status !== 'PENDING_REVIEW')
+        throw new errors_1.AppError('Only inquiries waiting for review can be approved or rejected.', 409);
+    if (req.body.status === 'REJECTED' && !req.body.adminRemark?.trim())
+        throw new errors_1.AppError('Add a short reason so the buyer knows what to change.', 400);
+    const approved = req.body.status === 'OPEN';
+    const reviewedAt = new Date();
+    const result = await prisma_1.prisma.$transaction(async (tx) => {
+        const updated = await tx.inquiry.update({ where: { id: inquiry.id }, data: { status: req.body.status, adminRemark: req.body.adminRemark?.trim() || null, reviewedAt } });
+        let conversation = null;
+        let firstMessage = null;
+        const notifications = [];
+        if (approved) {
+            conversation = await tx.conversation.create({ data: { inquiryId: inquiry.id, propertyId: inquiry.propertyId, buyerId: inquiry.buyerId, sellerId: inquiry.sellerId } });
+            firstMessage = await tx.message.create({ data: { conversationId: conversation.id, senderId: inquiry.buyerId, body: inquiry.message }, include: { sender: { select: { id: true, email: true, role: true, profile: { select: { fullName: true, phone: true } } } } } });
+            await tx.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: firstMessage.createdAt } });
+            notifications.push(await tx.notification.create({ data: { userId: inquiry.buyerId, type: 'SYSTEM', title: 'Your contact request was approved', body: `You can now message the seller about "${inquiry.property.title}".`, link: '/pages/dashboard.html?section=messages' } }));
+            notifications.push(await tx.notification.create({ data: { userId: inquiry.sellerId, type: 'NEW_INQUIRY', title: 'A buyer inquiry is ready', body: `${inquiry.buyer.profile?.fullName || inquiry.buyer.email} asked about "${inquiry.property.title}".`, link: '/pages/dashboard.html?section=inquiries' } }));
+        } else {
+            notifications.push(await tx.notification.create({ data: { userId: inquiry.buyerId, type: 'SYSTEM', title: 'Your contact request needs an update', body: req.body.adminRemark.trim().slice(0, 450), link: '/pages/dashboard.html?section=inquiries' } }));
+        }
+        await tx.adminActivityLog.create({ data: { adminId: req.user.id, action: approved ? 'APPROVE_INQUIRY' : 'REJECT_INQUIRY', entityType: 'Inquiry', entityId: inquiry.id, metadata: { propertyTitle: inquiry.property.title, buyerId: inquiry.buyerId } } });
+        return { inquiry: updated, conversation, firstMessage, notifications };
+    });
+    (0, socket_1.emitInquiryUpdate)([inquiry.buyerId, inquiry.sellerId], result.inquiry);
+    result.notifications.forEach((notification) => (0, socket_1.emitNotification)(notification.userId, notification));
+    if (result.conversation && result.firstMessage) {
+        (0, socket_1.emitNewMessage)(result.conversation.id, result.firstMessage, [inquiry.buyerId, inquiry.sellerId]);
+        (0, socket_1.emitConversationUpdate)([inquiry.buyerId, inquiry.sellerId]);
+    }
+    return (0, response_1.sendSuccess)(res, result.inquiry, approved ? 'Inquiry approved; buyer and seller can now message.' : 'Inquiry rejected and buyer notified.');
+});
 exports.getAllInquiries = (0, errors_1.asyncHandler)(async (req, res) => {
     const page = Math.max(1, Number(req.query.page ?? 1));
     const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 25)));
-    const inquiryStatuses = ['OPEN', 'RESPONDED', 'CLOSED'];
+    const inquiryStatuses = ['PENDING_REVIEW', 'OPEN', 'RESPONDED', 'CLOSED', 'REJECTED'];
     const requestedStatus = typeof req.query.status === 'string' ? req.query.status : 'ALL';
     const where = { status: inquiryStatuses.includes(requestedStatus) ? requestedStatus : undefined };
     const [total, rows] = await Promise.all([
@@ -383,6 +422,7 @@ exports.getAllInquiries = (0, errors_1.asyncHandler)(async (req, res) => {
             property: { select: { id: true, title: true, slug: true } },
             buyer: { select: { id: true, email: true, profile: { select: { fullName: true } } } },
             seller: { select: { id: true, email: true, profile: { select: { fullName: true } } } },
+            conversation: { select: { id: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
